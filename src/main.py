@@ -66,38 +66,16 @@ class FeatureCard(QFrame):
             }
         """)
 
-        self.setMinimumSize(
-            220,
-            150
-        )
-
-        self.setSizePolicy(
-            QSizePolicy.Expanding,
-            QSizePolicy.Fixed
-        )
+        self.setMinimumSize(220, 150)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
         layout = QVBoxLayout(self)
-
-        layout.setContentsMargins(
-            16,
-            16,
-            16,
-            16
-        )
-
+        layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(6)
 
         # Title
         title_label = QLabel(title)
-
-        title_label.setFont(
-            QFont(
-                "Segoe UI",
-                11,
-                QFont.Bold
-            )
-        )
-
+        title_label.setFont(QFont("Segoe UI", 11, QFont.Bold))
         title_label.setStyleSheet("""
             color: #ffffff;
             border: none;
@@ -106,16 +84,8 @@ class FeatureCard(QFrame):
 
         # Description
         desc_label = QLabel(desc)
-
-        desc_label.setFont(
-            QFont(
-                "Segoe UI",
-                9
-            )
-        )
-
+        desc_label.setFont(QFont("Segoe UI", 9))
         desc_label.setWordWrap(True)
-
         desc_label.setStyleSheet("""
             color: #aaaaaa;
             border: none;
@@ -123,36 +93,18 @@ class FeatureCard(QFrame):
         """)
 
         # Learn more
-        learn_more_label = QLabel(
-            "Learn more"
-        )
-
-        learn_more_label.setFont(
-            QFont(
-                "Segoe UI",
-                9
-            )
-        )
-
+        learn_more_label = QLabel("Learn more")
+        learn_more_label.setFont(QFont("Segoe UI", 9))
         learn_more_label.setStyleSheet("""
             color: #aaaaaa;
             border: none;
             background: transparent;
         """)
 
-        layout.addWidget(
-            title_label
-        )
-
-        layout.addWidget(
-            desc_label
-        )
-
+        layout.addWidget(title_label)
+        layout.addWidget(desc_label)
         layout.addStretch()
-
-        layout.addWidget(
-            learn_more_label
-        )
+        layout.addWidget(learn_more_label)
 
 
 # ============================================================
@@ -161,58 +113,43 @@ class FeatureCard(QFrame):
 
 class BackgroundWidget(QWidget):
 
-    def __init__(
-        self,
-        image_path,
-        image_ratio=0.45,
-        parent=None
-    ):
+    def __init__(self, image_path, image_ratio=0.45, image_top=90, parent=None):
 
         super().__init__(parent)
 
         self._pixmap = None
         self._image_ratio = image_ratio
+        self._image_top = image_top   # pushes the photo down, clear of the header
+        self.show_image = True        # photo only on some pages
 
         if image_path and os.path.exists(image_path):
-
             pm = QPixmap(image_path)
-
             if not pm.isNull():
                 self._pixmap = pm
 
     def paintEvent(self, event):
 
         painter = QPainter(self)
-
-        painter.setRenderHint(
-            QPainter.SmoothPixmapTransform
-        )
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
         # Black background
-        painter.fillRect(
-            self.rect(),
-            QColor("#000000")
-        )
+        painter.fillRect(self.rect(), QColor("#000000"))
 
         # Right-side image
-        if self._pixmap is not None:
+        if self._pixmap is not None and self.show_image:
 
-            split_x = int(
-                self.width()
-                * self._image_ratio
-            )
+            split_x = int(self.width() * self._image_ratio)
+
+            top = self._image_top
 
             image_rect = QRect(
                 split_x,
-                0,
+                top,
                 self.width() - split_x,
-                self.height()
+                self.height() - top
             )
 
-            if (
-                image_rect.width() > 0
-                and image_rect.height() > 0
-            ):
+            if image_rect.width() > 0 and image_rect.height() > 0:
 
                 scaled = self._pixmap.scaled(
                     image_rect.size(),
@@ -220,66 +157,41 @@ class BackgroundWidget(QWidget):
                     Qt.SmoothTransformation
                 )
 
-                src_x = max(
-                    0,
-                    (
-                        scaled.width()
-                        - image_rect.width()
-                    ) // 2
-                )
-
-                src_y = max(
-                    0,
-                    (
-                        scaled.height()
-                        - image_rect.height()
-                    ) // 2
-                )
+                src_x = max(0, (scaled.width() - image_rect.width()) // 2)
+                src_y = max(0, (scaled.height() - image_rect.height()) // 2)
 
                 painter.drawPixmap(
                     image_rect,
                     scaled,
-                    QRect(
-                        src_x,
-                        src_y,
-                        image_rect.width(),
-                        image_rect.height()
-                    )
+                    QRect(src_x, src_y, image_rect.width(), image_rect.height())
                 )
 
                 # Black fade
-                feather_w = min(
-                    180,
-                    image_rect.width() // 3
-                )
+                feather_w = min(180, image_rect.width() // 3)
 
                 if feather_w > 0:
 
-                    gradient = QLinearGradient(
-                        split_x,
-                        0,
-                        split_x + feather_w,
-                        0
-                    )
-
-                    gradient.setColorAt(
-                        0.0,
-                        QColor(0, 0, 0, 255)
-                    )
-
-                    gradient.setColorAt(
-                        1.0,
-                        QColor(0, 0, 0, 0)
-                    )
+                    gradient = QLinearGradient(split_x, 0, split_x + feather_w, 0)
+                    gradient.setColorAt(0.0, QColor(0, 0, 0, 255))
+                    gradient.setColorAt(1.0, QColor(0, 0, 0, 0))
 
                     painter.fillRect(
-                        QRect(
-                            split_x,
-                            0,
-                            feather_w,
-                            self.height()
-                        ),
+                        QRect(split_x, top, feather_w, image_rect.height()),
                         gradient
+                    )
+
+                # Soft black fade along the top edge of the photo
+                top_fade = min(60, image_rect.height() // 4)
+
+                if top_fade > 0:
+
+                    vgrad = QLinearGradient(0, top, 0, top + top_fade)
+                    vgrad.setColorAt(0.0, QColor(0, 0, 0, 255))
+                    vgrad.setColorAt(1.0, QColor(0, 0, 0, 0))
+
+                    painter.fillRect(
+                        QRect(split_x, top, image_rect.width(), top_fade),
+                        vgrad
                     )
 
         super().paintEvent(event)
@@ -529,7 +441,7 @@ def set_icon_button(button, kind, tooltip):
 
 
 # ============================================================
-# NAVIGATION TAB
+# NAVIGATION TAB  (matte, squarer, faded)
 # ============================================================
 
 class NavTab(QPushButton):
@@ -545,28 +457,19 @@ class NavTab(QPushButton):
         p.setRenderHint(QPainter.Antialiasing)
         active = self.isChecked()
         hover = self.underMouse() or self.hasFocus()
+        lit = active or hover
 
-        if active or hover:
-            # Soft glass capsule, a light mirror effect
-            box = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-            radius = box.height() / 2
+        if lit:
+            # Same color for selected and hover, and a shorter box (26px tall)
+            box = QRectF(0.5, (self.height() - 26) / 2, self.width() - 1, 26)
+            p.setBrush(QColor(255, 255, 255, 24))
+            p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+            p.drawRoundedRect(box, 6, 6)   # small radius = more square
 
-            body = QLinearGradient(0, box.top(), 0, box.bottom())
-            body.setColorAt(0.0, QColor(255, 255, 255, 62))
-            body.setColorAt(0.5, QColor(255, 255, 255, 26))
-            body.setColorAt(1.0, QColor(255, 255, 255, 40))
-
-            rim = QLinearGradient(0, box.top(), 0, box.bottom())
-            rim.setColorAt(0.0, QColor(255, 255, 255, 130))
-            rim.setColorAt(0.5, QColor(255, 255, 255, 25))
-            rim.setColorAt(1.0, QColor(255, 255, 255, 70))
-
-            p.setBrush(body)
-            p.setPen(QPen(rim, 1))
-            p.drawRoundedRect(box, radius, radius)
-
-        p.setFont(QFont("Segoe UI", 9, QFont.DemiBold if active else QFont.Normal))
-        p.setPen(QColor("#ffffff" if active or hover else "#aaaaaa"))
+        font = QFont("Segoe UI", 9, QFont.Normal)
+        font.setLetterSpacing(QFont.AbsoluteSpacing, 1.0)   # space between letters
+        p.setFont(font)
+        p.setPen(QColor("#e6e6e6" if lit else "#8f8f8f"))
         p.drawText(self.rect(), Qt.AlignCenter, self.text())
 
 
@@ -580,43 +483,28 @@ class VoxyWindow(QMainWindow):
 
         super().__init__()
 
-        self.setWindowTitle(
-            "VOXY — Every Beat Has a Visual"
-        )
-
-        self.setMinimumSize(
-            1024,
-            640
-        )
+        self.setWindowTitle("VOXY — Every Beat Has a Visual")
+        self.setMinimumSize(1024, 640)
 
         # ====================================================
         # BACKGROUND
         # ====================================================
 
-        img_path = r"C:\Users\Shadushan\Desktop\audiovisualizergui\assets\images.jpg"
+        # Path is relative to this file, so it works on any computer
+        img_path = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "..", "assets", "images.jpg"
+        )
 
         if not os.path.exists(img_path):
             print("Background image not found:", img_path)
 
-        bg_widget = BackgroundWidget(
-            img_path,
-            parent=self
-        )
+        bg_widget = BackgroundWidget(img_path, parent=self)
+        self.bg_widget = bg_widget
+        self.setCentralWidget(bg_widget)
 
-        self.setCentralWidget(
-            bg_widget
-        )
-
-        main_layout = QVBoxLayout(
-            bg_widget
-        )
-
-        main_layout.setContentsMargins(
-            40,
-            24,
-            40,
-            30
-        )
+        main_layout = QVBoxLayout(bg_widget)
+        main_layout.setContentsMargins(40, 24, 40, 30)
 
         # ====================================================
         # NAVIGATION
@@ -630,25 +518,14 @@ class VoxyWindow(QMainWindow):
         # ----------------------------------------------------
 
         logo = QLabel("VOXY")
-
-        logo.setFont(
-            QFont(
-                "Segoe UI",
-                16,
-                QFont.Bold
-            )
-        )
-
+        logo.setFont(QFont("Segoe UI", 16, QFont.Bold))
         logo.setStyleSheet("""
             color: #ffffff;
             letter-spacing: 2px;
             background: transparent;
         """)
 
-        header_layout.addWidget(
-            logo
-        )
-
+        header_layout.addWidget(logo)
         header_layout.addStretch()
 
         # ----------------------------------------------------
@@ -669,28 +546,16 @@ class VoxyWindow(QMainWindow):
         for label, index in nav_data:
 
             button = NavTab(label)
-
-            button.setCursor(
-                Qt.PointingHandCursor
-            )
+            button.setCursor(Qt.PointingHandCursor)
 
             # Switch page
             button.clicked.connect(
-                lambda checked=False, i=index:
-                self.switch_page(i)
+                lambda checked=False, i=index: self.switch_page(i)
             )
 
-            header_layout.addWidget(
-                button
-            )
-
-            header_layout.addSpacing(
-                4
-            )
-
-            self.nav_buttons.append(
-                button
-            )
+            header_layout.addWidget(button)
+            header_layout.addSpacing(4)
+            self.nav_buttons.append(button)
 
         header_layout.addStretch()
 
@@ -733,14 +598,8 @@ class VoxyWindow(QMainWindow):
         # SETTINGS
         # ----------------------------------------------------
 
-        settings_btn = QPushButton(
-            "Settings"
-        )
-
-        settings_btn.setCursor(
-            Qt.PointingHandCursor
-        )
-
+        settings_btn = QPushButton("Settings")
+        settings_btn.setCursor(Qt.PointingHandCursor)
         settings_btn.setStyleSheet("""
             QPushButton {
                 color: #ffffff;
@@ -755,13 +614,8 @@ class VoxyWindow(QMainWindow):
             }
         """)
 
-        header_layout.addWidget(
-            settings_btn
-        )
-
-        header_layout.addSpacing(
-            10
-        )
+        header_layout.addWidget(settings_btn)
+        header_layout.addSpacing(10)
 
         # ----------------------------------------------------
         # ACCOUNT
@@ -800,9 +654,7 @@ class VoxyWindow(QMainWindow):
         header_layout.addSpacing(10)
 
         # Add navigation
-        main_layout.addLayout(
-            header_layout
-        )
+        main_layout.addLayout(header_layout)
 
         # ====================================================
         # PAGE STACK
@@ -810,15 +662,7 @@ class VoxyWindow(QMainWindow):
 
         self.pages = QStackedWidget()
 
-        # ----------------------------------------------------
-        # HOME PAGE
-        # ----------------------------------------------------
-
         home_page = self.create_home_page()
-
-        # ----------------------------------------------------
-        # OTHER PAGES
-        # ----------------------------------------------------
 
         visuals_page = VisualsPage()
         tracks_page = TracksPage()
@@ -826,39 +670,14 @@ class VoxyWindow(QMainWindow):
         output_page = OutputPage()
         about_page = AboutPage()
 
-        # ----------------------------------------------------
-        # ADD TO STACK
-        # ----------------------------------------------------
+        self.pages.addWidget(home_page)
+        self.pages.addWidget(visuals_page)
+        self.pages.addWidget(tracks_page)
+        self.pages.addWidget(live_page)
+        self.pages.addWidget(output_page)
+        self.pages.addWidget(about_page)
 
-        self.pages.addWidget(
-            home_page
-        )
-
-        self.pages.addWidget(
-            visuals_page
-        )
-
-        self.pages.addWidget(
-            tracks_page
-        )
-
-        self.pages.addWidget(
-            live_page
-        )
-
-        self.pages.addWidget(
-            output_page
-        )
-
-        self.pages.addWidget(
-            about_page
-        )
-
-        # Add stack to window
-        main_layout.addWidget(
-            self.pages,
-            1
-        )
+        main_layout.addWidget(self.pages, 1)
 
         # Start on Home
         self.switch_page(0)
@@ -874,81 +693,39 @@ class VoxyWindow(QMainWindow):
     def create_home_page(self):
 
         home_page = QWidget()
-
         home_page.setStyleSheet("""
             QWidget {
                 background: transparent;
             }
         """)
 
-        home_layout = QVBoxLayout(
-            home_page
-        )
-
-        home_layout.setContentsMargins(
-            0,
-            16,
-            0,
-            0
-        )
+        home_layout = QVBoxLayout(home_page)
+        home_layout.setContentsMargins(0, 16, 0, 0)
 
         # ====================================================
         # HERO
         # ====================================================
 
         body_layout = QHBoxLayout()
-
-        body_layout.setContentsMargins(
-            0,
-            0,
-            0,
-            20
-        )
+        body_layout.setContentsMargins(0, 0, 0, 20)
 
         hero_panel = QWidget()
+        hero_panel.setMaximumWidth(1100)
 
-        hero_panel.setMaximumWidth(
-            1100
-        )
-
-        hero_vbox = QVBoxLayout(
-            hero_panel
-        )
-
-        hero_vbox.setContentsMargins(
-            0,
-            0,
-            0,
-            0
-        )
-
-        hero_vbox.setSpacing(
-            16
-        )
+        hero_vbox = QVBoxLayout(hero_panel)
+        hero_vbox.setContentsMargins(0, 0, 0, 0)
+        hero_vbox.setSpacing(16)
 
         # Subtitle
-        subtitle = QLabel(
-            "Welcome, we're glad you're here."
-        )
-
+        subtitle = QLabel("Welcome, we're glad you're here.")
         subtitle.setFont(QFont("Segoe UI", 16))
         subtitle.setStyleSheet("color: #dddddd; background: transparent;")
         subtitle.setTextFormat(Qt.PlainText)
         self.greeting = subtitle
 
         # Heading
-        heading = QLabel(
-            "Every Beat Has a Visual."
-        )
-
-        heading.setFont(
-            QFont(
-                "Segoe UI",
-                52,
-                QFont.Bold
-            )
-        )
-
+        heading = QLabel("Every Beat Has a Visual.")
+        heading.setFont(QFont("Segoe UI", 52, QFont.Bold))
         heading.setStyleSheet("""
             color: #ffffff;
             background: transparent;
@@ -959,14 +736,7 @@ class VoxyWindow(QMainWindow):
             "VOXY uses AI to transform your music into dynamic visuals "
             "that respond to every beat, intensity and movement."
         )
-
-        description.setFont(
-            QFont(
-                "Segoe UI",
-                13
-            )
-        )
-
+        description.setFont(QFont("Segoe UI", 13))
         description.setStyleSheet("""
             color: #cccccc;
             background: transparent;
@@ -977,20 +747,11 @@ class VoxyWindow(QMainWindow):
         # ====================================================
 
         btn_layout = QHBoxLayout()
-
-        btn_layout.setSpacing(
-            12
-        )
+        btn_layout.setSpacing(12)
 
         # Pre-order
-        btn_preorder = QPushButton(
-            "Pre-Order Now"
-        )
-
-        btn_preorder.setCursor(
-            Qt.PointingHandCursor
-        )
-
+        btn_preorder = QPushButton("Pre-Order Now")
+        btn_preorder.setCursor(Qt.PointingHandCursor)
         btn_preorder.setStyleSheet("""
             QPushButton {
                 background: rgba(255, 255, 255, 0.15);
@@ -1009,14 +770,8 @@ class VoxyWindow(QMainWindow):
         """)
 
         # Demo
-        btn_demo = QPushButton(
-            "Try the Demo"
-        )
-
-        btn_demo.setCursor(
-            Qt.PointingHandCursor
-        )
-
+        btn_demo = QPushButton("Try the Demo")
+        btn_demo.setCursor(Qt.PointingHandCursor)
         btn_demo.setStyleSheet("""
             QPushButton {
                 background: rgba(0, 0, 0, 0.6);
@@ -1032,95 +787,42 @@ class VoxyWindow(QMainWindow):
             }
         """)
 
-        btn_layout.addWidget(
-            btn_preorder
-        )
-
-        btn_layout.addWidget(
-            btn_demo
-        )
-
+        btn_layout.addWidget(btn_preorder)
+        btn_layout.addWidget(btn_demo)
         btn_layout.addStretch()
 
         # Add hero content
         hero_vbox.addStretch()
-
-        hero_vbox.addWidget(
-            subtitle
-        )
-
-        hero_vbox.addWidget(
-            heading
-        )
-
-        hero_vbox.addWidget(
-            description
-        )
-
-        hero_vbox.addSpacing(
-            10
-        )
-
-        hero_vbox.addLayout(
-            btn_layout
-        )
-
+        hero_vbox.addWidget(subtitle)
+        hero_vbox.addWidget(heading)
+        hero_vbox.addWidget(description)
+        hero_vbox.addSpacing(10)
+        hero_vbox.addLayout(btn_layout)
         hero_vbox.addStretch()
 
-        body_layout.addWidget(
-            hero_panel
-        )
+        body_layout.addWidget(hero_panel)
+        body_layout.addStretch(1)
 
-        body_layout.addStretch(
-            1
-        )
-
-        home_layout.addLayout(
-            body_layout,
-            1
-        )
+        home_layout.addLayout(body_layout, 1)
 
         # ====================================================
         # FEATURE CARDS
         # ====================================================
 
         cards_layout = QHBoxLayout()
-
-        cards_layout.setSpacing(
-            16
-        )
+        cards_layout.setSpacing(16)
 
         cards_data = [
-            (
-                "AI Visual Generation",
-                "Generates unique visuals from your music."
-            ),
-            (
-                "Track Database",
-                "Organize, manage and play your tracks."
-            ),
-            (
-                "Live Detection",
-                "Detects the current track in real time."
-            ),
-            (
-                "LED Integration",
-                "Seamless output for stage walls and LED screens."
-            )
+            ("AI Visual Generation", "Generates unique visuals from your music."),
+            ("Track Database", "Organize, manage and play your tracks."),
+            ("Live Detection", "Detects the current track in real time."),
+            ("LED Integration", "Seamless output for stage walls and LED screens.")
         ]
 
         for title, desc in cards_data:
+            cards_layout.addWidget(FeatureCard(title, desc))
 
-            cards_layout.addWidget(
-                FeatureCard(
-                    title,
-                    desc
-                )
-            )
-
-        home_layout.addLayout(
-            cards_layout
-        )
+        home_layout.addLayout(cards_layout)
 
         return home_page
 
@@ -1150,18 +852,15 @@ class VoxyWindow(QMainWindow):
 
     def switch_page(self, index):
 
-        self.pages.setCurrentIndex(
-            index
-        )
+        self.pages.setCurrentIndex(index)
+
+        # The photo shows on Home (0) and About Us (5) only
+        self.bg_widget.show_image = index in (0, 5)
+        self.bg_widget.update()
 
         # Update active navigation
-        for i, button in enumerate(
-            self.nav_buttons
-        ):
-
-            button.setChecked(
-                i == index
-            )
+        for i, button in enumerate(self.nav_buttons):
+            button.setChecked(i == index)
 
 
 # ============================================================
@@ -1170,14 +869,9 @@ class VoxyWindow(QMainWindow):
 
 if __name__ == "__main__":
 
-    app = QApplication(
-        sys.argv
-    )
+    app = QApplication(sys.argv)
 
     window = VoxyWindow()
-
     window.showMaximized()
 
-    sys.exit(
-        app.exec()
-    )
+    sys.exit(app.exec())

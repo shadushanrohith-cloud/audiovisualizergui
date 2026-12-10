@@ -1,206 +1,377 @@
 
-"""VOXY Tracks Database."""
+"""
+VOXY Track Database
+
+Stores:
+    ~/VOXY/tracks.db
+    ~/VOXY/tracks/
+
+Each track belongs to a specific username.
+"""
 
 import os
 import sqlite3
-
-from contextlib import closing
 from datetime import datetime
 
 
-APP_DIR = os.path.join(os.path.expanduser("~"), "VOXY")
-TRACKS_DIR = os.path.join(APP_DIR, "tracks")
-TRACKS_DB = os.path.join(APP_DIR, "tracks.db")
+# --------------------------------------------------
+# DATABASE PATHS
+# --------------------------------------------------
+
+APP_DIR = os.path.join(
+    os.path.expanduser("~"),
+    "VOXY"
+)
+
+TRACKS_DIR = os.path.join(
+    APP_DIR,
+    "tracks"
+)
+
+TRACKS_DB = os.path.join(
+    APP_DIR,
+    "tracks.db"
+)
 
 
-def _connect():
+# --------------------------------------------------
+# DATABASE CONNECTION
+# --------------------------------------------------
+
+def get_connection():
+
     os.makedirs(APP_DIR, exist_ok=True)
-
-    conn = sqlite3.connect(TRACKS_DB)
-    conn.row_factory = sqlite3.Row
-
-    return conn
-
-
-def init():
-    """Initialize the database and safely upgrade older databases."""
-
     os.makedirs(TRACKS_DIR, exist_ok=True)
 
-    with closing(_connect()) as conn, conn:
+    connection = sqlite3.connect(TRACKS_DB)
+    connection.row_factory = sqlite3.Row
 
-        conn.execute("""
+    return connection
+
+
+# --------------------------------------------------
+# DATABASE INITIALIZATION
+# --------------------------------------------------
+
+def init():
+    """
+    Create the database and upgrade an existing database
+    when the owner_username column is missing.
+    """
+
+    with get_connection() as connection:
+
+        connection.execute("""
             CREATE TABLE IF NOT EXISTS tracks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL,
                 file_path TEXT NOT NULL,
-                size_bytes INTEGER,
-                added_at TEXT NOT NULL,
-                owner_username TEXT NOT NULL DEFAULT ''
+                size_bytes INTEGER DEFAULT 0,
+                added_at TEXT NOT NULL
             )
         """)
 
         columns = [
             row["name"]
-            for row in conn.execute(
+            for row in connection.execute(
                 "PRAGMA table_info(tracks)"
             ).fetchall()
         ]
 
         if "owner_username" not in columns:
-            conn.execute("""
+
+            connection.execute("""
                 ALTER TABLE tracks
-                ADD COLUMN owner_username TEXT NOT NULL DEFAULT ''
+                ADD COLUMN owner_username TEXT
             """)
 
-        conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_tracks_owner
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS
+            idx_tracks_owner
             ON tracks(owner_username)
         """)
 
+        connection.commit()
+
+
+# --------------------------------------------------
+# LEGACY TRACK MIGRATION
+# --------------------------------------------------
 
 def claim_legacy_tracks(username):
     """
-    Assign existing ownerless tracks to the first account
-    that claims them.
+    Assign existing tracks without an owner to the first
+    logged-in user.
+
+    This prevents old tracks from disappearing after
+    introducing separate user libraries.
     """
 
     if not username:
         return
 
-    with closing(_connect()) as conn, conn:
+    username = username.strip().lower()
 
-        conn.execute(
-            """
+    with get_connection() as connection:
+
+        connection.execute("""
             UPDATE tracks
             SET owner_username = ?
-            WHERE owner_username = ''
-            """,
-            (username.strip().lower(),)
-        )
+            WHERE owner_username IS NULL
+               OR owner_username = ''
+        """, (username,))
+
+        connection.commit()
 
 
-def add_track(title, file_path, size_bytes, owner_username=""):
-    """Add a track belonging to a specific account."""
+# --------------------------------------------------
+# ADD TRACK
+# --------------------------------------------------
 
-    if not owner_username:
-        raise ValueError("A logged-in username is required.")
+def add_track(title, file_path, username=None):
+    """
+    Save a track belonging to a specific user.
 
-    with closing(_connect()) as conn, conn:
+    Returns:
+        Track ID if successful.
+        None if unsuccessful.
+    """
 
-        cur = conn.execute(
-            """
-            INSERT INTO tracks (
+    if not os.path.isfile(file_path):
+        return None
+
+    if not username:
+        return None
+
+    username = username.strip().lower()
+
+    size_bytes = os.path.getsize(file_path)
+
+    added_at = datetime.now().isoformat(
+        timespec="seconds"
+    )
+
+    try:
+
+        with get_connection() as connection:
+
+            cursor = connection.execute("""
+                INSERT INTO tracks (
+                    title,
+                    file_path,
+                    size_bytes,
+                    added_at,
+                    owner_username
+                )
+                VALUES (?, ?, ?, ?, ?)
+            """, (
                 title,
                 file_path,
                 size_bytes,
                 added_at,
-                owner_username
-            )
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            (
-                title,
-                file_path,
-                size_bytes,
-                datetime.now().strftime("%Y-%m-%d %H:%M"),
-                owner_username.strip().lower()
-            )
+                username
+            ))
+
+            connection.commit()
+
+            return cursor.lastrowid
+
+    except sqlite3.Error as error:
+
+        print(
+            f"[Database] Could not add track: {error}"
         )
 
-        return cur.lastrowid
+        return None
 
 
-def list_tracks(owner_username=None):
-    """Return tracks belonging to a particular user."""
+# --------------------------------------------------
+# LIST TRACKS
+# --------------------------------------------------
 
-    with closing(_connect()) as conn:
+def list_tracks(username=None):
+    """
+    Return only tracks belonging to the requested user.
+    """
 
-        if not owner_username:
-            return conn.execute(
-                """
-                SELECT * FROM tracks
-                ORDER BY id DESC
-                """
-            ).fetchall()
+    if not username:
+        return []
 
-        return conn.execute(
-            """
-            SELECT * FROM tracks
-            WHERE owner_username = ?
-            ORDER BY id DESC
-            """,
-            (owner_username.strip().lower(),)
-        ).fetchall()
+    username = username.strip().lower()
+
+    try:
+
+        with get_connection() as connection:
+
+            rows = connection.execute("""
+                SELECT *
+                FROM tracks
+                WHERE owner_username = ?
+                ORDER BY added_at DESC
+            """, (username,)).fetchall()
+
+            return [
+                dict(row)
+                for row in rows
+            ]
+
+    except sqlite3.Error as error:
+
+        print(
+            f"[Database] Could not load tracks: {error}"
+        )
+
+        return []
 
 
-def count_tracks(owner_username):
-    """Return the number of tracks currently stored by a user."""
+# --------------------------------------------------
+# COUNT STORED TRACKS
+# --------------------------------------------------
 
-    if not owner_username:
+def count_tracks(username=None):
+    """
+    Return the number of tracks currently stored
+    for the requested user.
+    """
+
+    if not username:
         return 0
 
-    with closing(_connect()) as conn:
+    username = username.strip().lower()
 
-        result = conn.execute(
-            """
-            SELECT COUNT(*) AS total
-            FROM tracks
-            WHERE owner_username = ?
-            """,
-            (owner_username.strip().lower(),)
-        ).fetchone()
+    try:
 
-        return result["total"]
+        with get_connection() as connection:
 
+            result = connection.execute("""
+                SELECT COUNT(*) AS total
+                FROM tracks
+                WHERE owner_username = ?
+            """, (username,)).fetchone()
 
-def delete_track(track_id, owner_username):
-    """
-    Delete a track only if it belongs to the logged-in user.
+            return result["total"]
 
-    Returns True when a database record was deleted.
-    """
+    except sqlite3.Error as error:
 
-    if not owner_username:
-        return False
-
-    with closing(_connect()) as conn, conn:
-
-        row = conn.execute(
-            """
-            SELECT file_path
-            FROM tracks
-            WHERE id = ? AND owner_username = ?
-            """,
-            (
-                track_id,
-                owner_username.strip().lower()
-            )
-        ).fetchone()
-
-        if not row:
-            return False
-
-        conn.execute(
-            """
-            DELETE FROM tracks
-            WHERE id = ? AND owner_username = ?
-            """,
-            (
-                track_id,
-                owner_username.strip().lower()
-            )
+        print(
+            f"[Database] Could not count tracks: {error}"
         )
 
-    file_path = row["file_path"]
+        return 0
 
-    if os.path.exists(file_path):
-        try:
-            os.remove(file_path)
 
-        except OSError as error:
-            print(
-                f"[Tracks] Could not remove audio file: {error}"
-            )
+# --------------------------------------------------
+# DELETE TRACK
+# --------------------------------------------------
 
-    return True
+def delete_track(track_id, username=None):
+    """
+    Delete a track from the database and remove its audio file.
+
+    IMPORTANT:
+    This function does NOT change the account's lifetime
+    upload count. Deleting a track only frees storage space.
+    """
+
+    if not username:
+        return False
+
+    username = username.strip().lower()
+
+    try:
+
+        with get_connection() as connection:
+
+            row = connection.execute("""
+                SELECT file_path
+                FROM tracks
+                WHERE id = ?
+                  AND owner_username = ?
+            """, (
+                track_id,
+                username
+            )).fetchone()
+
+            if not row:
+                return False
+
+            file_path = row["file_path"]
+
+            connection.execute("""
+                DELETE FROM tracks
+                WHERE id = ?
+                  AND owner_username = ?
+            """, (
+                track_id,
+                username
+            ))
+
+            connection.commit()
+
+        # Remove the actual audio file.
+        if file_path and os.path.isfile(file_path):
+
+            try:
+                os.remove(file_path)
+
+            except OSError as error:
+
+                print(
+                    f"[Database] Could not remove audio file: {error}"
+                )
+
+        return True
+
+    except sqlite3.Error as error:
+
+        print(
+            f"[Database] Could not delete track: {error}"
+        )
+
+        return False
+
+
+# --------------------------------------------------
+# GET TRACK DETAILS
+# --------------------------------------------------
+
+def get_track(track_id, username=None):
+    """
+    Get one track belonging to the requested user.
+    """
+
+    if not username:
+        return None
+
+    username = username.strip().lower()
+
+    try:
+
+        with get_connection() as connection:
+
+            row = connection.execute("""
+                SELECT *
+                FROM tracks
+                WHERE id = ?
+                  AND owner_username = ?
+            """, (
+                track_id,
+                username
+            )).fetchone()
+
+            return dict(row) if row else None
+
+    except sqlite3.Error as error:
+
+        print(
+            f"[Database] Could not get track: {error}"
+        )
+
+        return None
+
+
+# --------------------------------------------------
+# INITIALIZE DATABASE
+# --------------------------------------------------
+
+init()

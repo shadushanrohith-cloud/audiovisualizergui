@@ -1,3 +1,4 @@
+
 import json
 import os
 import hashlib
@@ -14,54 +15,40 @@ class AccountManager:
     """Manages user accounts, authentication and subscriptions."""
 
     def __init__(self, storage_file=DATA_FILE):
-
         self.storage_file = storage_file
         self.current_user = None
         self.current_username = None
 
         self._accounts = self._load_accounts()
 
-    # --------------------------------------------------
-    # USERNAME HELPER
-    # --------------------------------------------------
-
-    def _clean_username(self, username):
-
-        if not username:
-            return None
-
-        return username.strip().lower()
-
-    # --------------------------------------------------
-    # ACCOUNT DATA MANAGEMENT
-    # --------------------------------------------------
+    # --------------------------------------------------------
+    # ACCOUNT STORAGE
+    # --------------------------------------------------------
 
     def _load_accounts(self):
+        """Load existing accounts without losing old account data."""
 
         if not os.path.exists(self.storage_file):
             return {}
 
         try:
-
             with open(
                 self.storage_file,
                 "r",
                 encoding="utf-8"
             ) as file:
-
                 data = json.load(file)
 
             return data if isinstance(data, dict) else {}
 
         except (json.JSONDecodeError, OSError) as error:
-
             print(f"[Accounts] Error loading accounts: {error}")
             return {}
 
     def _save_accounts(self):
+        """Save accounts to JSON."""
 
         try:
-
             directory = os.path.dirname(
                 os.path.abspath(self.storage_file)
             )
@@ -73,7 +60,6 @@ class AccountManager:
                 "w",
                 encoding="utf-8"
             ) as file:
-
                 json.dump(
                     self._accounts,
                     file,
@@ -83,13 +69,12 @@ class AccountManager:
             return True
 
         except Exception as error:
-
             print(f"[Accounts] Error saving accounts: {error}")
             return False
 
     def _ensure_account_defaults(self, username):
+        """Add subscription fields to older accounts."""
 
-        username = self._clean_username(username)
         user = self._accounts.get(username)
 
         if user is None:
@@ -107,9 +92,9 @@ class AccountManager:
 
         return changed
 
-    # --------------------------------------------------
+    # --------------------------------------------------------
     # PASSWORD SECURITY
-    # --------------------------------------------------
+    # --------------------------------------------------------
 
     def _hash_password(self, password, salt=None):
 
@@ -125,17 +110,16 @@ class AccountManager:
 
         return key.hex(), salt
 
-    # --------------------------------------------------
+    # --------------------------------------------------------
     # REGISTRATION
-    # --------------------------------------------------
+    # --------------------------------------------------------
 
     def has_accounts(self):
-
         return len(self._accounts) > 0
 
     def register_user(self, username, password):
 
-        username_clean = self._clean_username(username)
+        username_clean = username.strip().lower()
 
         if not username_clean:
             return False, "Username cannot be empty."
@@ -149,15 +133,12 @@ class AccountManager:
         password_hash, salt = self._hash_password(password)
 
         self._accounts[username_clean] = {
-
             "display_name": username.strip(),
             "hash": password_hash,
             "salt": salt,
 
-            # New accounts have no selected plan yet.
-            # TracksPage assigns Free automatically.
+            # New subscription information
             "subscription": None,
-
             "lifetime_uploads": 0
         }
 
@@ -169,16 +150,13 @@ class AccountManager:
 
         return True, "Account created successfully!"
 
-    # --------------------------------------------------
+    # --------------------------------------------------------
     # LOGIN
-    # --------------------------------------------------
+    # --------------------------------------------------------
 
     def authenticate_user(self, username, password):
 
-        username_clean = self._clean_username(username)
-
-        if not username_clean:
-            return False, "Username cannot be empty."
+        username_clean = username.strip().lower()
 
         user_data = self._accounts.get(username_clean)
 
@@ -196,6 +174,7 @@ class AccountManager:
         ):
 
             self.current_username = username_clean
+
             self.current_user = user_data["display_name"]
 
             if self._ensure_account_defaults(username_clean):
@@ -205,38 +184,29 @@ class AccountManager:
 
         return False, "Invalid password."
 
-    # --------------------------------------------------
-    # ACCOUNT INFORMATION
-    # --------------------------------------------------
+    # --------------------------------------------------------
+    # CURRENT ACCOUNT
+    # --------------------------------------------------------
 
     def get_current_account_key(self):
-
         return self.current_username
 
     def get_account_info(self, username=None):
 
-        username = self._clean_username(
-            username or self.current_username
-        )
+        username = username or self.current_username
 
         if not username:
             return None
 
         return self._accounts.get(username)
 
-    def is_logged_in(self):
-
-        return self.current_user is not None
-
-    # --------------------------------------------------
+    # --------------------------------------------------------
     # SUBSCRIPTION MANAGEMENT
-    # --------------------------------------------------
+    # --------------------------------------------------------
 
     def get_subscription(self, username=None):
 
-        username = self._clean_username(
-            username or self.current_username
-        )
+        username = username or self.current_username
 
         if not username:
             return None
@@ -250,19 +220,17 @@ class AccountManager:
 
     def has_selected_subscription(self, username=None):
 
-        return self.get_subscription(username) in ("free", "pro")
+        return self.get_subscription(username) in (
+            "free",
+            "pro"
+        )
 
     def set_subscription(self, username, plan):
 
-        username = self._clean_username(username)
-
-        if not username:
-            return False
-
-        plan = plan.lower().strip()
-
         if plan not in ("free", "pro"):
             return False
+
+        username = username.strip().lower()
 
         user = self._accounts.get(username)
 
@@ -284,15 +252,13 @@ class AccountManager:
 
         return True
 
-    # --------------------------------------------------
-    # LIFETIME UPLOAD COUNT
-    # --------------------------------------------------
+    # --------------------------------------------------------
+    # LIFETIME UPLOAD COUNTER
+    # --------------------------------------------------------
 
     def get_lifetime_uploads(self, username=None):
 
-        username = self._clean_username(
-            username or self.current_username
-        )
+        username = username or self.current_username
 
         if not username:
             return 0
@@ -304,18 +270,9 @@ class AccountManager:
 
         return int(user.get("lifetime_uploads", 0))
 
-    def get_lifetime_upload_limit(self, username=None):
-
-        if self.get_subscription(username) == "pro":
-            return None
-
-        return FREE_LIFETIME_UPLOAD_LIMIT
-
     def can_upload_lifetime(self, username=None):
 
-        username = self._clean_username(
-            username or self.current_username
-        )
+        username = username or self.current_username
 
         if not username:
             return False
@@ -333,20 +290,9 @@ class AccountManager:
             < FREE_LIFETIME_UPLOAD_LIMIT
         )
 
-    def sync_uploads(self, username, stored_count):
-        """Count tracks already in the library as used uploads."""
-        username = self._clean_username(username)
-        user = self._accounts.get(username)
-
-        if user and stored_count > int(user.get("lifetime_uploads", 0)):
-            user["lifetime_uploads"] = stored_count
-            self._save_accounts()
-
     def record_upload(self, username=None):
 
-        username = self._clean_username(
-            username or self.current_username
-        )
+        username = username or self.current_username
 
         if not username:
             return False
@@ -365,7 +311,6 @@ class AccountManager:
             user.get("lifetime_uploads", 0)
         )
 
-        # Free users cannot exceed their lifetime limit.
         if (
             plan == "free"
             and current_count >= FREE_LIFETIME_UPLOAD_LIMIT
@@ -381,45 +326,20 @@ class AccountManager:
 
         return True
 
-    # --------------------------------------------------
-    # SIMULTANEOUS STORAGE LIMITS
-    # --------------------------------------------------
-
-    def get_storage_limit(self, username=None):
-
-        if self.get_subscription(username) == "pro":
-            return None
-
-        return FREE_STORAGE_LIMIT
-
-    def can_store_track(self, current_stored_count, username=None):
-
-        username = self._clean_username(
-            username or self.current_username
-        )
-
-        if not username:
-            return False
-
-        plan = self.get_subscription(username)
-
-        if plan == "pro":
-            return True
-
-        if plan != "free":
-            return False
-
-        return current_stored_count < FREE_STORAGE_LIMIT
-
-    # --------------------------------------------------
+    # --------------------------------------------------------
     # LOGOUT
-    # --------------------------------------------------
+    # --------------------------------------------------------
 
     def logout(self):
 
         self.current_user = None
         self.current_username = None
 
+    def is_logged_in(self):
 
-# Shared account manager instance
+        return self.current_user is not None
+
+
+# GLOBAL ACCOUNT MANAGER
+
 account_manager = AccountManager()

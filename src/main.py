@@ -1,5 +1,4 @@
 
-import math
 import os
 import sys
 
@@ -228,7 +227,7 @@ class BackgroundWidget(QWidget):
 # LOGIN PANEL
 # ============================================================
 
-PANEL_WIDTH = 420
+PANEL_WIDTH = 380
 
 
 class LoginPanel(QWidget):
@@ -240,14 +239,20 @@ class LoginPanel(QWidget):
         super().__init__(parent)
 
         self.signup_mode = False
-        self.beat_time = 0.0
+        self.closing = False
+
+        self.dim = QWidget(self)
+        self.dim.setStyleSheet(
+            "background: rgba(0, 0, 0, 0.75);"
+        )
 
         self.panel = QFrame(self)
         self.panel.setObjectName("panel")
 
         self.panel.setStyleSheet("""
             #panel {
-                background: transparent;
+                background: #0B0B0B;
+                border-left: 1px solid #E5B943;
             }
 
             QLabel {
@@ -298,7 +303,7 @@ class LoginPanel(QWidget):
         layout.setContentsMargins(32, 24, 32, 32)
         layout.setSpacing(12)
 
-        layout.addStretch()
+        layout.addSpacing(60)
 
         logo = QLabel("VOXY")
         logo.setStyleSheet("""
@@ -312,7 +317,7 @@ class LoginPanel(QWidget):
 
         self.title = QLabel()
         self.title.setStyleSheet(
-            "font-size: 38px; font-weight: bold;"
+            "font-size: 27px; font-weight: bold;"
         )
 
         layout.addWidget(self.title)
@@ -365,14 +370,15 @@ class LoginPanel(QWidget):
         )
 
         layout.addWidget(self.switch_btn)
-
-        back_btn = QPushButton("Back to home")
-        back_btn.clicked.connect(self.close_panel)
-        layout.addWidget(back_btn)
         layout.addStretch()
 
-        self.beat_timer = QTimer(self)
-        self.beat_timer.timeout.connect(self._tick)
+        self.anim = QPropertyAnimation(
+            self.panel, b"pos", self
+        )
+
+        self.anim.setDuration(280)
+        self.anim.setEasingCurve(QEasingCurve.OutCubic)
+        self.anim.finished.connect(self._finished)
 
         QShortcut(
             QKeySequence(Qt.Key_Escape),
@@ -381,6 +387,7 @@ class LoginPanel(QWidget):
             context=Qt.WidgetWithChildrenShortcut
         )
 
+        self.dim.installEventFilter(self)
         parent.installEventFilter(self)
 
         self.hide()
@@ -412,78 +419,105 @@ class LoginPanel(QWidget):
 
     def open_panel(self, signup=False):
 
+        self.anim.stop()
+        self.closing = False
+
         self.set_mode(signup)
         self._fit()
 
         self.show()
         self.raise_()
-        self.beat_timer.start(30)
+
+        self._slide(
+            self.width(),
+            self.width() - PANEL_WIDTH
+        )
 
         self.username.setFocus()
 
     def close_panel(self):
 
-        self.beat_timer.stop()
-        self.password.clear()
-        self.confirm.clear()
-        self.message.clear()
-        self.hide()
+        if not account_manager.is_logged_in():
+
+            self.message.setText(
+                "Please log in to continue."
+            )
+
+            self.message.setStyleSheet(
+                "color: #ff8080;"
+            )
+
+            return
+
+        self.closing = True
+
+        self._slide(
+            self.panel.x(),
+            self.width()
+        )
+
+    def _slide(self, start, end):
+
+        self.anim.stop()
+
+        self.anim.setStartValue(QPoint(start, 0))
+        self.anim.setEndValue(QPoint(end, 0))
+
+        self.anim.start()
+
+    def _finished(self):
+
+        if self.closing:
+
+            self.password.clear()
+            self.confirm.clear()
+            self.message.clear()
+
+            self.hide()
+            self.closing = False
 
     def _fit(self):
 
         self.setGeometry(self.parentWidget().rect())
+        self.dim.setGeometry(self.rect())
 
-        self.panel.setGeometry(
-            self.width() - PANEL_WIDTH - 80,
-            0,
+        self.panel.resize(
             PANEL_WIDTH,
             self.height()
         )
 
     def eventFilter(self, obj, event):
 
-        if obj is self.parentWidget() and event.type() == QEvent.Resize:
+        if (
+            obj is self.parentWidget()
+            and event.type() == QEvent.Resize
+        ):
+
+            self.anim.stop()
             self._fit()
 
+            if self.closing:
+
+                self.panel.move(self.width(), 0)
+                self.hide()
+                self.closing = False
+
+            else:
+
+                self.panel.move(
+                    self.width() - PANEL_WIDTH,
+                    0
+                )
+
+        elif (
+            obj is self.dim
+            and event.type() == QEvent.MouseButtonPress
+        ):
+
+            self.close_panel()
+            return True
+
         return super().eventFilter(obj, event)
-
-    def _tick(self):
-
-        self.beat_time += 0.05
-        self.update()
-
-    def paintEvent(self, event):
-
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.fillRect(self.rect(), QColor("#000000"))
-
-        space = max(self.width() - PANEL_WIDTH - 80, 200)
-        painter.translate(space / 2, self.height() / 2)
-        radius = min(space, self.height()) * 0.24
-        t = self.beat_time
-        beat = max(0.0, math.sin(t * 4)) ** 6
-        painter.setPen(Qt.NoPen)
-
-        for i in range(96):
-            wave = abs(math.sin(i * 0.39 + t * 2) * math.sin(i * 0.13 - t))
-            length = 8 + wave * radius * 0.6 + beat * 18
-            painter.save()
-            painter.rotate(i * 3.75)
-            painter.setBrush(QColor(229, 185, 67, int(90 + 165 * wave)))
-            painter.drawRoundedRect(
-                QRectF(-2.5, -radius - length, 5, length), 2.5, 2.5
-            )
-            painter.restore()
-
-        inner = radius - 14 + beat * 6
-        painter.setBrush(QColor("#141414"))
-        painter.drawEllipse(QPointF(0, 0), inner, inner)
-        painter.setBrush(QColor("#E5B943"))
-        painter.drawEllipse(QPointF(0, 0), inner * 0.28, inner * 0.28)
-        painter.rotate(t * 40)
-        painter.setBrush(QColor("#000000"))
-        painter.drawEllipse(QPointF(inner * 0.17, 0), 5, 5)
 
     def submit(self):
 
@@ -526,6 +560,19 @@ class LoginPanel(QWidget):
                 self.message.setText(message)
                 return
 
+            self.set_mode(False)
+            self.username.setText(name)
+
+            self.message.setText(
+                "Account created successfully! Please log in."
+            )
+
+            self.message.setStyleSheet(
+                "color: #80e0a0;"
+            )
+
+            return
+
         success, message = account_manager.authenticate_user(
             name,
             password
@@ -561,9 +608,8 @@ class SubscriptionPage(QWidget):
 
         super().__init__(parent)
 
-        self.setAttribute(Qt.WA_StyledBackground, True)
         self.current_plan = None
-        self.first_selection = False
+        self.first_selection = True
 
         self.setStyleSheet("""
             QWidget {
@@ -639,6 +685,7 @@ class SubscriptionPage(QWidget):
         top.addWidget(self.back_btn)
 
         root.addLayout(top)
+
         root.addStretch(1)
 
         # HEADING
@@ -817,8 +864,6 @@ class SubscriptionPage(QWidget):
 
         pro_layout.addWidget(self.pro_btn)
 
-        self.free_card = free_card
-        pro_card.setMaximumWidth(560)
         plans.addWidget(free_card, 1)
         plans.addWidget(pro_card, 1)
 
@@ -849,30 +894,24 @@ class SubscriptionPage(QWidget):
 
         root.addStretch(1)
 
-    def set_context(self, current_plan=None, first_selection=False):
-
-        # A Free user only gets here after reaching a limit,
-        # so do not offer Free again.
-        self.free_card.setVisible(current_plan != "free")
+    def set_context(self, current_plan=None, first_selection=True):
 
         self.current_plan = current_plan
         self.first_selection = first_selection
 
-        self.back_btn.setVisible(True)
+        self.back_btn.setVisible(not first_selection)
 
         if current_plan == "free":
             self.status_label.setText(
                 "Your current plan: VOXY Free"
             )
-
         elif current_plan == "pro":
             self.status_label.setText(
                 "Your current plan: VOXY Pro (Demo)"
             )
-
         else:
             self.status_label.setText(
-                "Choose a plan to continue."
+                "Select a plan to continue to VOXY."
             )
 
 
@@ -1067,6 +1106,8 @@ class VoxyWindow(QMainWindow):
 
         # ----------------------------------------------------
         # OUTER STACK
+        # This allows the subscription screen to occupy the
+        # entire application window.
         # ----------------------------------------------------
 
         self.root_stack = QStackedWidget()
@@ -1206,6 +1247,41 @@ class VoxyWindow(QMainWindow):
         header_layout.addSpacing(8)
 
         # ----------------------------------------------------
+        # SUBSCRIPTION BUTTON
+        # ----------------------------------------------------
+
+        self.subscription_btn = QPushButton("Subscription")
+
+        self.subscription_btn.setCursor(
+            Qt.PointingHandCursor
+        )
+
+        self.subscription_btn.setFixedHeight(32)
+
+        self.subscription_btn.setStyleSheet("""
+            QPushButton {
+                color: #F5D77B;
+                background: transparent;
+                border: 1px solid rgba(229,185,67,0.6);
+                border-radius: 15px;
+                padding: 5px 12px;
+                font-size: 11px;
+            }
+
+            QPushButton:hover {
+                background: rgba(229,185,67,0.12);
+                border-color: #F5D77B;
+            }
+        """)
+
+        self.subscription_btn.clicked.connect(
+            self.open_subscription
+        )
+
+        header_layout.addWidget(self.subscription_btn)
+        header_layout.addSpacing(8)
+
+        # ----------------------------------------------------
         # ACCOUNT BUTTONS
         # ----------------------------------------------------
 
@@ -1299,13 +1375,6 @@ class VoxyWindow(QMainWindow):
 
         self.root_stack.addWidget(self.subscription_page)
 
-        # Connect TracksPage subscription request.
-        if hasattr(self.tracks_page, "subscription_requested"):
-
-            self.tracks_page.subscription_requested.connect(
-                self.open_subscription_for_upload
-            )
-
         # ----------------------------------------------------
         # LOGIN PANEL
         # ----------------------------------------------------
@@ -1326,6 +1395,17 @@ class VoxyWindow(QMainWindow):
 
         self.logout_btn.clicked.connect(
             self.logout_user
+        )
+
+        # ----------------------------------------------------
+        # INITIAL AUTHENTICATION
+        # ----------------------------------------------------
+
+        QTimer.singleShot(
+            0,
+            lambda: self.login_panel.open_panel(
+                signup=not account_manager.has_accounts()
+            )
         )
 
     # ========================================================
@@ -1516,27 +1596,22 @@ class VoxyWindow(QMainWindow):
 
         return account_manager.get_subscription(username)
 
-    def open_subscription_for_upload(self, username=None):
+    def open_subscription(self):
 
         if not account_manager.is_logged_in():
 
             QMessageBox.information(
                 self,
                 "Login required",
-                "Please log in to upload tracks."
+                "Please log in to view your subscription."
             )
 
             self.login_panel.open_panel(signup=False)
             return
 
-        current_username = self.get_account_username()
-
-        if username and current_username != username:
-            return
+        plan = self.get_user_plan()
 
         self.last_page_index = self.pages.currentIndex()
-
-        plan = self.get_user_plan()
 
         self.subscription_page.set_context(
             current_plan=plan,
@@ -1598,17 +1673,6 @@ class VoxyWindow(QMainWindow):
 
             return
 
-        self.refresh_subscription()
-
-        if hasattr(self.tracks_page, "reload"):
-            self.tracks_page.reload()
-
-        self.root_stack.setCurrentWidget(
-            self.bg_widget
-        )
-
-        self.switch_page(self.last_page_index)
-
         if plan == "pro":
 
             QMessageBox.information(
@@ -1625,14 +1689,18 @@ class VoxyWindow(QMainWindow):
                 "Your Free plan is now active. Enjoy VOXY!"
             )
 
+        self.refresh_subscription()
+
+        # Go to the main application after choosing a plan.
+        self.root_stack.setCurrentWidget(self.bg_widget)
+        self.switch_page(0)
+
     def return_from_subscription(self):
 
         if not account_manager.is_logged_in():
             return
 
-        self.root_stack.setCurrentWidget(
-            self.bg_widget
-        )
+        self.root_stack.setCurrentWidget(self.bg_widget)
 
         self.switch_page(
             self.last_page_index
@@ -1640,8 +1708,16 @@ class VoxyWindow(QMainWindow):
 
     def refresh_subscription(self):
 
-        if not account_manager.is_logged_in():
-            return
+        plan = self.get_user_plan()
+
+        if plan == "pro":
+            self.subscription_btn.setText("VOXY PRO")
+
+        elif plan == "free":
+            self.subscription_btn.setText("VOXY FREE")
+
+        else:
+            self.subscription_btn.setText("Subscription")
 
         if hasattr(self.tracks_page, "refresh_subscription"):
             self.tracks_page.refresh_subscription()
@@ -1685,14 +1761,33 @@ class VoxyWindow(QMainWindow):
 
         self.refresh_subscription()
 
-        # Important:
-        # Login never automatically opens the subscription page.
-        self.root_stack.setCurrentWidget(
-            self.bg_widget
+        # First login: show the full-screen plan selection.
+        # Existing users with a saved plan go directly to VOXY.
+        has_plan = account_manager.has_selected_subscription(
+            self.current_username
         )
 
-        # After login, go straight to the Tracks tab.
-        self.switch_page(2 if signed_in else 0)
+        if not has_plan:
+
+            self.subscription_page.set_context(
+                current_plan=None,
+                first_selection=True
+            )
+
+            QTimer.singleShot(
+                300,
+                lambda: self.root_stack.setCurrentWidget(
+                    self.subscription_page
+                )
+                if account_manager.is_logged_in()
+                else None
+            )
+
+        else:
+
+            self.root_stack.setCurrentWidget(
+                self.bg_widget
+            )
 
     # ========================================================
     # LOGOUT
@@ -1700,6 +1795,7 @@ class VoxyWindow(QMainWindow):
 
     def logout_user(self):
 
+        # Clear the account from the Tracks page.
         if hasattr(self.tracks_page, "set_current_user"):
             self.tracks_page.set_current_user(None)
 
@@ -1718,6 +1814,10 @@ class VoxyWindow(QMainWindow):
         self.logout_btn.hide()
         self.login_btn.show()
 
+        self.subscription_btn.setText(
+            "Subscription"
+        )
+
         self.switch_page(0)
 
         self.root_stack.setCurrentWidget(
@@ -1734,18 +1834,6 @@ class VoxyWindow(QMainWindow):
     # ========================================================
 
     def switch_page(self, index):
-
-        if (
-            index != 0
-            and hasattr(self, "login_panel")
-            and not account_manager.is_logged_in()
-        ):
-            for i, button in enumerate(self.nav_buttons):
-                button.setChecked(i == self.pages.currentIndex())
-            self.login_panel.open_panel(
-                signup=not account_manager.has_accounts()
-            )
-            return
 
         self.pages.setCurrentIndex(index)
 

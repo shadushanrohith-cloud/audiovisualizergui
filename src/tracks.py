@@ -20,13 +20,13 @@ from accounts import (
 
 
 # ============================================================
-# VOXY THEME
+# VOXY BLACK AND GOLD THEME
 # ============================================================
 
 STYLE = """
 QWidget {
-    background-color: #10121A;
-    color: #F1F2F8;
+    background-color: #080808;
+    color: #F5F2E9;
     font-family: "Segoe UI";
     font-size: 13px;
 }
@@ -38,28 +38,28 @@ QLabel {
 QLabel#title {
     font-size: 28px;
     font-weight: bold;
-    color: #F4F3FA;
+    color: #F5F2E9;
 }
 
 QLabel#muted {
-    color: #9B9DAF;
+    color: #999999;
 }
 
 QLabel#plan {
-    color: #B9A8FF;
+    color: #E5B943;
     font-size: 12px;
     font-weight: bold;
 }
 
 QFrame#panel {
-    background-color: #191C28;
-    border: 1px solid #292D40;
+    background-color: #171717;
+    border: 1px solid #302817;
     border-radius: 16px;
 }
 
 QListWidget {
-    background-color: #171A25;
-    border: 1px solid #292D40;
+    background-color: #141414;
+    border: 1px solid rgba(229,185,67,0.18);
     border-radius: 16px;
     padding: 8px;
     outline: 0;
@@ -71,35 +71,35 @@ QListWidget::item {
 }
 
 QListWidget::item:hover {
-    background: #25283A;
+    background: rgba(229,185,67,0.10);
 }
 
 QListWidget::item:selected {
-    background: #34304D;
-    color: #D7CCFF;
+    background: rgba(229,185,67,0.20);
+    color: #F5D77B;
 }
 
 QLineEdit, QComboBox, QTextEdit {
-    background-color: #222635;
-    color: #F1F2F8;
-    border: 1px solid #34394D;
+    background-color: #202020;
+    color: #F5F2E9;
+    border: 1px solid rgba(229,185,67,0.20);
     border-radius: 10px;
     padding: 9px;
 }
 
 QLineEdit:focus, QComboBox:focus, QTextEdit:focus {
-    border: 1px solid #A994F5;
+    border: 1px solid #E5B943;
 }
 
 QComboBox QAbstractItemView {
-    background-color: #222635;
-    color: #F1F2F8;
-    selection-background-color: #34304D;
+    background-color: #202020;
+    color: #F5F2E9;
+    selection-background-color: #463817;
 }
 
 QPushButton {
-    background-color: #A994F5;
-    color: #171421;
+    background-color: #E5B943;
+    color: #111111;
     border: none;
     border-radius: 18px;
     padding: 10px 22px;
@@ -108,27 +108,45 @@ QPushButton {
 }
 
 QPushButton:hover {
-    background-color: #C0B2FF;
+    background-color: #F5D77B;
 }
 
 QPushButton:disabled {
-    background-color: #303342;
-    color: #777B8C;
+    background-color: #292929;
+    color: #777777;
 }
 
 QPushButton#ghost {
     background: transparent;
-    color: #C0B2FF;
-    border: 1px solid #51466F;
+    color: #E5B943;
+    border: 1px solid rgba(229,185,67,0.45);
 }
 
 QPushButton#ghost:hover {
-    background: #29263A;
+    background: rgba(229,185,67,0.10);
+}
+
+QPushButton#ghost:disabled {
+    color: #555555;
+    border-color: rgba(255,255,255,0.08);
+}
+
+QPushButton#upgrade {
+    background: #252016;
+    color: #F5D77B;
+    border: 1px solid #9B792A;
+    border-radius: 18px;
+    padding: 10px 16px;
+}
+
+QPushButton#upgrade:hover {
+    background: #382D17;
 }
 """
 
 
 MOODS = ["Energetic", "Calm", "Dark", "Joyful", "Dreamy"]
+
 STYLES = ["Abstract", "Neon", "Minimal", "Cinematic"]
 
 AUDIO_FILTER = (
@@ -161,13 +179,16 @@ def human_size(n):
 # ============================================================
 
 class PipelineWorker(QThread):
+    """Runs the audio-to-visual generation pipeline."""
 
     progress = Signal(int, str)
     done = Signal(object)
     failed = Signal(str)
 
     def __init__(self, kwargs):
+
         super().__init__()
+
         self.kwargs = kwargs
 
     def run(self):
@@ -180,10 +201,12 @@ class PipelineWorker(QThread):
             except ModuleNotFoundError as e:
 
                 if e.name == "pipeline":
+
                     self.failed.emit(
                         "pipeline.py was not found next to main.py. "
                         "Add it to enable Generate."
                     )
+
                     return
 
                 raise
@@ -196,7 +219,10 @@ class PipelineWorker(QThread):
             self.done.emit(result)
 
         except Exception as e:
-            self.failed.emit(str(e) or e.__class__.__name__)
+
+            self.failed.emit(
+                str(e) or e.__class__.__name__
+            )
 
 
 # ============================================================
@@ -204,11 +230,6 @@ class PipelineWorker(QThread):
 # ============================================================
 
 class TracksPage(QWidget):
-
-    # main.py listens to this signal.
-    # It opens SubscriptionPage only when an upload is attempted
-    # after a Free Plan limit has been reached.
-    subscription_requested = Signal(str)
 
     def __init__(self):
 
@@ -218,13 +239,12 @@ class TracksPage(QWidget):
         dbv.init()
 
         self.current_username = None
-        self.worker = None
-        self.job = None
 
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(STYLE)
 
         root = QHBoxLayout(self)
+
         root.setContentsMargins(0, 20, 0, 30)
         root.setSpacing(24)
 
@@ -233,6 +253,7 @@ class TracksPage(QWidget):
         # ====================================================
 
         left = QVBoxLayout()
+
         left.setSpacing(12)
 
         title = QLabel("Tracks")
@@ -241,14 +262,18 @@ class TracksPage(QWidget):
         hint = QLabel(
             "Upload your music. Every track is saved automatically."
         )
+
         hint.setObjectName("muted")
 
         left.addWidget(title)
         left.addWidget(hint)
 
+        # Subscription information
+
         self.plan_label = QLabel(
             "Please log in to view your library."
         )
+
         self.plan_label.setObjectName("plan")
 
         left.addWidget(self.plan_label)
@@ -266,16 +291,25 @@ class TracksPage(QWidget):
         self.remove_btn.setCursor(Qt.PointingHandCursor)
         self.remove_btn.clicked.connect(self.remove_track)
 
+        self.upgrade_btn = QPushButton("Upgrade to Pro")
+        self.upgrade_btn.setObjectName("upgrade")
+        self.upgrade_btn.setCursor(Qt.PointingHandCursor)
+        self.upgrade_btn.clicked.connect(self.show_upgrade)
+
         buttons.addWidget(self.upload_btn)
         buttons.addWidget(self.remove_btn)
         buttons.addStretch()
+        buttons.addWidget(self.upgrade_btn)
 
         left.addLayout(buttons)
 
         # Track list
 
         self.track_list = QListWidget()
-        self.track_list.currentItemChanged.connect(self.on_select)
+
+        self.track_list.currentItemChanged.connect(
+            self.on_select
+        )
 
         left.addWidget(self.track_list, 1)
 
@@ -289,21 +323,25 @@ class TracksPage(QWidget):
         panel.setObjectName("panel")
 
         form = QVBoxLayout(panel)
+
         form.setContentsMargins(24, 22, 24, 22)
         form.setSpacing(8)
 
         head = QLabel("Analyse")
         head.setObjectName("title")
+
         head.setStyleSheet("font-size: 22px;")
 
         self.selected_label = QLabel(
             "Select a track to begin"
         )
+
         self.selected_label.setObjectName("muted")
         self.selected_label.setWordWrap(True)
 
         form.addWidget(head)
         form.addWidget(self.selected_label)
+
         form.addSpacing(8)
 
         # Theme
@@ -311,6 +349,7 @@ class TracksPage(QWidget):
         form.addWidget(QLabel("Main theme"))
 
         self.theme_edit = QLineEdit()
+
         self.theme_edit.setPlaceholderText(
             "e.g. a neon city at night"
         )
@@ -340,33 +379,48 @@ class TracksPage(QWidget):
         form.addWidget(QLabel("Other details"))
 
         self.notes_edit = QTextEdit()
+
         self.notes_edit.setPlaceholderText(
             "Anything else about the video: colors, scenes, feeling..."
         )
+
         self.notes_edit.setFixedHeight(90)
 
         form.addWidget(self.notes_edit)
+
         form.addSpacing(6)
 
         # Generate
 
         self.generate_btn = QPushButton("Generate")
+
         self.generate_btn.setCursor(Qt.PointingHandCursor)
-        self.generate_btn.clicked.connect(self.generate)
+
+        self.generate_btn.clicked.connect(
+            self.generate
+        )
 
         form.addWidget(self.generate_btn)
 
         # Status
 
         self.status = QLabel("")
+
         self.status.setObjectName("muted")
         self.status.setWordWrap(True)
 
         form.addWidget(self.status)
+
         form.addStretch()
 
         panel.setFixedWidth(360)
+
         root.addWidget(panel)
+
+        # Worker
+
+        self.worker = None
+        self.job = None
 
         self.upload_btn.setEnabled(False)
         self.generate_btn.setEnabled(False)
@@ -387,17 +441,10 @@ class TracksPage(QWidget):
 
         if self.current_username:
 
-            dbt.claim_legacy_tracks(self.current_username)
-
-            # New accounts automatically start with Free.
-            # This does NOT open the subscription page.
-            if not account_manager.has_selected_subscription(
+            # Preserve older tracks from the previous database.
+            dbt.claim_legacy_tracks(
                 self.current_username
-            ):
-                account_manager.set_subscription(
-                    self.current_username,
-                    "free"
-                )
+            )
 
         self.reload()
 
@@ -414,15 +461,12 @@ class TracksPage(QWidget):
             )
 
             self.upload_btn.setEnabled(False)
+            self.upgrade_btn.setVisible(False)
+
             return
 
         plan = account_manager.get_subscription(
             self.current_username
-        )
-
-        account_manager.sync_uploads(
-            self.current_username,
-            dbt.count_tracks(self.current_username)
         )
 
         total_uploads = account_manager.get_lifetime_uploads(
@@ -433,6 +477,10 @@ class TracksPage(QWidget):
             self.current_username
         )
 
+        # ----------------------------------------------------
+        # PRO PLAN
+        # ----------------------------------------------------
+
         if plan == "pro":
 
             self.plan_label.setText(
@@ -441,7 +489,14 @@ class TracksPage(QWidget):
                 f"{stored_tracks} tracks stored"
             )
 
-        else:
+            self.upgrade_btn.setVisible(False)
+            self.upload_btn.setEnabled(True)
+
+        # ----------------------------------------------------
+        # FREE PLAN
+        # ----------------------------------------------------
+
+        elif plan == "free":
 
             self.plan_label.setText(
                 f"FREE PLAN  |  "
@@ -450,9 +505,49 @@ class TracksPage(QWidget):
                 f"{stored_tracks}/{FREE_STORAGE_LIMIT} stored tracks"
             )
 
-        # Keep Upload enabled even after reaching a limit.
-        # Clicking it will open the subscription page.
-        self.upload_btn.setEnabled(True)
+            self.upgrade_btn.setVisible(True)
+
+            can_upload = (
+                total_uploads < FREE_LIFETIME_UPLOAD_LIMIT
+                and stored_tracks < FREE_STORAGE_LIMIT
+            )
+
+            self.upload_btn.setEnabled(can_upload)
+
+        # ----------------------------------------------------
+        # NO PLAN SELECTED
+        # ----------------------------------------------------
+
+        else:
+
+            self.plan_label.setText(
+                "Please select a subscription plan to continue."
+            )
+
+            self.upload_btn.setEnabled(False)
+            self.upgrade_btn.setVisible(False)
+
+    # ========================================================
+    # UPGRADE TO PRO
+    # ========================================================
+
+    def show_upgrade(self):
+
+        QMessageBox.information(
+            self,
+            "VOXY Pro",
+            "Upgrade to VOXY Pro\n\n"
+            "FREE PLAN\n"
+            "• 3 lifetime uploads\n"
+            "• Maximum 3 stored tracks\n\n"
+            "PRO PLAN\n"
+            "• Unlimited lifetime uploads\n"
+            "• Unlimited stored tracks\n"
+            "• Access to future premium features\n\n"
+            "Pro demo activation will be available "
+            "through the VOXY subscription screen.\n\n"
+            "Real online payments are not connected yet."
+        )
 
     # ========================================================
     # TRACK LIBRARY
@@ -466,9 +561,12 @@ class TracksPage(QWidget):
 
             self.on_select(None, None)
             self.update_subscription_display()
+
             return
 
-        rows = dbt.list_tracks(self.current_username)
+        rows = dbt.list_tracks(
+            self.current_username
+        )
 
         for row in rows:
 
@@ -485,9 +583,14 @@ class TracksPage(QWidget):
             self.track_list.addItem(item)
 
             if row["id"] == select_id:
+
                 self.track_list.setCurrentItem(item)
 
-        self.on_select(self.track_list.currentItem(), None)
+        self.on_select(
+            self.track_list.currentItem(),
+            None
+        )
+
         self.update_subscription_display()
 
     def current_track(self):
@@ -524,63 +627,10 @@ class TracksPage(QWidget):
         self.status.setText("")
 
     # ========================================================
-    # CHECK FREE PLAN LIMITS
-    # ========================================================
-
-    def check_upload_limit(self):
-
-        username = self.current_username
-
-        if not username:
-            return False
-
-        plan = account_manager.get_subscription(username)
-
-        if plan == "pro":
-            return True
-
-        account_manager.sync_uploads(
-            username,
-            dbt.count_tracks(username)
-        )
-
-        lifetime_count = account_manager.get_lifetime_uploads(
-            username
-        )
-
-        stored_count = dbt.count_tracks(username)
-
-        # Lifetime upload limit
-
-        if lifetime_count >= FREE_LIFETIME_UPLOAD_LIMIT:
-
-            self.status.setText(
-                "Your Free Plan lifetime upload limit has been reached."
-            )
-
-            self.subscription_requested.emit(username)
-            return False
-
-        # Simultaneous storage limit
-
-        if stored_count >= FREE_STORAGE_LIMIT:
-
-            self.status.setText(
-                "Your Free Plan storage limit has been reached."
-            )
-
-            self.subscription_requested.emit(username)
-            return False
-
-        return True
-
-    # ========================================================
     # UPLOAD TRACKS
     # ========================================================
 
     def upload_tracks(self):
-
-        self._over_limit = False
 
         if not self.current_username:
 
@@ -592,31 +642,37 @@ class TracksPage(QWidget):
 
             return
 
-        # Check limits BEFORE opening the file picker.
-        if not self.check_upload_limit():
-            return
-
-        files, _ = QFileDialog.getOpenFileNames(
-            self,
-            "Upload tracks",
-            "",
-            AUDIO_FILTER
+        plan = account_manager.get_subscription(
+            self.current_username
         )
 
-        if not files:
-            return
+        if plan not in ("free", "pro"):
 
-        username = self.current_username
-        plan = account_manager.get_subscription(username)
-
-        # Calculate how many tracks can still be uploaded.
-        if plan != "pro":
-
-            lifetime_count = account_manager.get_lifetime_uploads(
-                username
+            QMessageBox.warning(
+                self,
+                "Subscription required",
+                "Please select a subscription plan first."
             )
 
-            stored_count = dbt.count_tracks(username)
+            return
+
+        # ----------------------------------------------------
+        # CALCULATE AVAILABLE CAPACITY
+        # ----------------------------------------------------
+
+        if plan == "pro":
+
+            capacity = None
+
+        else:
+
+            lifetime_count = account_manager.get_lifetime_uploads(
+                self.current_username
+            )
+
+            stored_count = dbt.count_tracks(
+                self.current_username
+            )
 
             lifetime_remaining = max(
                 0,
@@ -635,36 +691,67 @@ class TracksPage(QWidget):
 
             if capacity <= 0:
 
-                self.subscription_requested.emit(username)
+                QMessageBox.information(
+                    self,
+                    "Free plan limit reached",
+                    "You've reached your Free Plan upload limit.\n\n"
+                    "Deleting tracks can free storage space, "
+                    "but it cannot restore lifetime uploads.\n\n"
+                    "Upgrade to VOXY Pro for unlimited uploads."
+                )
+
+                self.show_upgrade()
+
                 return
 
-            if len(files) > capacity:
-                files = files[:capacity]
-                self._over_limit = True
+        # ----------------------------------------------------
+        # SELECT AUDIO FILES
+        # ----------------------------------------------------
+
+        files, _ = QFileDialog.getOpenFileNames(
+            self,
+            "Upload tracks",
+            "",
+            AUDIO_FILTER
+        )
+
+        if not files:
+            return
+
+        selected_files = files
+
+        # Prevent multi-file selection from bypassing limits.
+
+        if capacity is not None and len(files) > capacity:
+
+            selected_files = files[:capacity]
+
+            QMessageBox.information(
+                self,
+                "Upload limit",
+                f"You can upload {capacity} more track(s) "
+                "with your current Free Plan.\n\n"
+                "Only the allowed number of selected files "
+                "will be uploaded."
+            )
+
+        # ----------------------------------------------------
+        # SAVE TRACKS
+        # ----------------------------------------------------
 
         last_id = None
         failed = []
         successful = 0
 
-        for src in files:
+        for src in selected_files:
 
             dest = None
             track_id = None
 
             try:
 
-                if not os.path.isfile(src):
-                    raise RuntimeError(
-                        "Selected file does not exist."
-                    )
-
-                # Recheck the limits before each upload.
-                # This protects the account if its limits change
-                # while multiple files are being processed.
-                if not self.check_upload_limit():
-                    break
-
                 name = os.path.basename(src)
+
                 base, ext = os.path.splitext(name)
 
                 dest = os.path.join(
@@ -687,31 +774,31 @@ class TracksPage(QWidget):
 
                 shutil.copy2(src, dest)
 
-                # Add track to database.
+                # Add track to the user's library.
 
                 track_id = dbt.add_track(
                     base,
                     dest,
-                    username
+                    os.path.getsize(dest),
+                    self.current_username
                 )
 
-                if track_id is None:
-                    raise RuntimeError(
-                        "Could not add this track to your library."
-                    )
-
                 # Record lifetime upload.
-                # Deleting a track will NOT reset this number.
 
-                if not account_manager.record_upload(username):
+                if not account_manager.record_upload(
+                    self.current_username
+                ):
 
-                    dbt.delete_track(track_id, username)
+                    dbt.delete_track(
+                        track_id,
+                        self.current_username
+                    )
 
                     track_id = None
                     dest = None
 
                     raise RuntimeError(
-                        "Could not record your upload. "
+                        "Could not save your upload allowance. "
                         "Please try again."
                     )
 
@@ -720,17 +807,20 @@ class TracksPage(QWidget):
 
             except Exception as e:
 
+                # Clean up unsuccessful uploads.
+
                 if track_id is not None:
 
                     dbt.delete_track(
                         track_id,
-                        username
+                        self.current_username
                     )
 
                 elif dest and os.path.exists(dest):
 
                     try:
                         os.remove(dest)
+
                     except OSError:
                         pass
 
@@ -738,17 +828,19 @@ class TracksPage(QWidget):
                     f"{os.path.basename(src)}: {e}"
                 )
 
-        # Refresh page.
+        # Refresh library and subscription information.
 
         self.reload(select_id=last_id)
 
-        # Upload result.
+        # ----------------------------------------------------
+        # RESULTS
+        # ----------------------------------------------------
 
         if failed:
 
             QMessageBox.warning(
                 self,
-                "Upload result",
+                "Some files were not saved",
                 "\n".join(failed)
             )
 
@@ -757,9 +849,6 @@ class TracksPage(QWidget):
             self.status.setText(
                 f"Successfully uploaded {successful} track(s)."
             )
-
-        if self._over_limit:
-            self.subscription_requested.emit(username)
 
     # ========================================================
     # REMOVE TRACK
@@ -829,6 +918,7 @@ class TracksPage(QWidget):
             )
 
             self.theme_edit.setFocus()
+
             return
 
         self.job = {
@@ -866,9 +956,17 @@ class TracksPage(QWidget):
             )
         )
 
-        self.worker.done.connect(self.on_pipeline_done)
-        self.worker.failed.connect(self.on_pipeline_failed)
-        self.worker.finished.connect(self.on_worker_finished)
+        self.worker.done.connect(
+            self.on_pipeline_done
+        )
+
+        self.worker.failed.connect(
+            self.on_pipeline_failed
+        )
+
+        self.worker.finished.connect(
+            self.on_worker_finished
+        )
 
         self.worker.start()
 
@@ -931,6 +1029,7 @@ class TracksPage(QWidget):
     def on_worker_finished(self):
 
         self.worker.deleteLater()
+
         self.worker = None
 
         self.generate_btn.setText("Generate")

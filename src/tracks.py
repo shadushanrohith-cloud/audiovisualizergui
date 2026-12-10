@@ -225,6 +225,11 @@ class TracksPage(QWidget):
         self.status.setText("")
 
     def upload_tracks(self):
+        # Anyone can view this tab, but uploading needs a login.
+        check = getattr(self, "can_upload", None)
+        if check and not check():
+            return
+
         files, _ = QFileDialog.getOpenFileNames(self, "Upload tracks", "", AUDIO_FILTER)
         last_id = None
         failed = []
@@ -247,6 +252,10 @@ class TracksPage(QWidget):
             QMessageBox.warning(self, "Some files were not saved", "\n".join(failed))
 
     def remove_track(self):
+        check = getattr(self, "can_upload", None)
+        if check and not check():
+            return
+
         track_id, title = self.current_track()
         if track_id is None:
             return

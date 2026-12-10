@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QFrame,
+    QMenu,
     QSizePolicy,
     QStackedWidget,
     QLineEdit
@@ -629,6 +630,7 @@ class VoxyWindow(QMainWindow):
         self.user_label.setStyleSheet(
             "color: #aaaaaa; background: transparent; font-size: 12px;"
         )
+        self.user_label.setContentsMargins(0, 0, 8, 0)   # gap after the name
         header_layout.addWidget(self.user_label)
 
         for button in (self.login_btn, self.logout_btn):
@@ -643,13 +645,24 @@ class VoxyWindow(QMainWindow):
         ):
             set_icon_button(button, kind, tip)
 
+        # The account button shows the user's initial instead of an icon.
+        self.logout_btn.setIcon(QIcon())
+        self.logout_btn.setToolTip("Account")
+        self.logout_btn.setAccessibleName("Account")
+        self.logout_btn.setStyleSheet("""
+            QPushButton { background: #ffffff; color: #333333;
+                          border: 2px solid #d3d3d3; border-radius: 17px;
+                          font-size: 14px; font-weight: bold; padding: 0; }
+            QPushButton:hover, QPushButton:focus { background: #d3d3d3; }
+        """)
+
         self.user_label.hide()
         self.logout_btn.hide()
 
         self.login_btn.clicked.connect(
             lambda: self.login_panel.open_panel(signup=False)
         )
-        self.logout_btn.clicked.connect(lambda: self.set_user(None))
+        self.logout_btn.clicked.connect(self.show_account_menu)
 
         header_layout.addSpacing(10)
 
@@ -666,6 +679,7 @@ class VoxyWindow(QMainWindow):
 
         visuals_page = VisualsPage()
         tracks_page = TracksPage()
+        tracks_page.can_upload = self.require_login
         live_page = LivePage()
         output_page = OutputPage()
         about_page = AboutPage()
@@ -843,8 +857,30 @@ class VoxyWindow(QMainWindow):
         self.user_label.setText(f"Hi, {name}" if signed_in else "")
         self.user_label.setTextFormat(Qt.PlainText)
         self.user_label.setVisible(signed_in)
+        self.logout_btn.setText(name[:1].upper() if signed_in else "")
         self.logout_btn.setVisible(signed_in)
         self.login_btn.setVisible(not signed_in)
+
+    def require_login(self):
+
+        if self.current_user is None:
+            self.login_panel.open_panel(signup=False)
+            return False
+
+        return True
+
+    def show_account_menu(self):
+
+        menu = QMenu(self)
+        menu.setStyleSheet("""
+            QMenu { background: #161616; color: #ffffff; border: 1px solid #333333; }
+            QMenu::item { padding: 8px 24px; }
+            QMenu::item:selected { background: #333333; }
+        """)
+        menu.addAction("Log Out", lambda: self.set_user(None))
+        menu.exec(self.logout_btn.mapToGlobal(
+            self.logout_btn.rect().bottomLeft()
+        ))
 
     # ========================================================
     # SWITCH PAGE

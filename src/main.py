@@ -55,8 +55,8 @@ class FeatureCard(QFrame):
         self.setStyleSheet("""
             QFrame {
                 background-color: #141414;
-                border: 1px solid rgba(255, 255, 255, 0.07);
-                border-radius: 20px;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 16px;
             }
 
             QFrame:hover {
@@ -197,19 +197,6 @@ class BackgroundWidget(QWidget):
 
 
 # ============================================================
-# LOGIN PANEL
-# ============================================================
-
-# Local demo storage. Use a server-side login for a real release.
-
-
-
-
-
-
-
-
-# ============================================================
 # ICONS (drawn in code, no image files needed)
 # ============================================================
 
@@ -259,19 +246,19 @@ def set_icon_button(button, kind, tooltip):
 
     button.setText("")
     button.setIcon(make_icon(kind, "#555555"))
-    button.setIconSize(QSize(20, 20))
-    button.setFixedSize(34, 34)
+    button.setIconSize(QSize(18, 18))
+    button.setFixedSize(38, 30)
     button.setCursor(Qt.PointingHandCursor)
     button.setToolTip(tooltip)
     button.setAccessibleName(tooltip)
     button.setStyleSheet("""
-        QPushButton { background: #ffffff; border: 2px solid #d3d3d3; border-radius: 17px; }
+        QPushButton { background: #ffffff; border: 1px solid #d3d3d3; border-radius: 8px; }
         QPushButton:hover, QPushButton:focus { background: #d3d3d3; }
     """)
 
 
 # ============================================================
-# NAVIGATION TAB  (matte, squarer, faded)
+# NAVIGATION TAB  (squared, charcoal fill, hairline border)
 # ============================================================
 
 class NavTab(QPushButton):
@@ -290,11 +277,11 @@ class NavTab(QPushButton):
         lit = active or hover
 
         if lit:
-            # Same color for selected and hover, and a shorter box (26px tall)
+            # Same look for selected and hover: charcoal fill, hairline border
             box = QRectF(0.5, (self.height() - 26) / 2, self.width() - 1, 26)
-            p.setBrush(QColor(255, 255, 255, 24))
-            p.setPen(QPen(QColor(255, 255, 255, 34), 1))
-            p.drawRoundedRect(box, 6, 6)   # small radius = more square
+            p.setBrush(QColor("#1b1b1b"))
+            p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+            p.drawRoundedRect(box, 8, 8)   # small radius = squared look
 
         font = QFont("Segoe UI", 9, QFont.Normal)
         font.setLetterSpacing(QFont.AbsoluteSpacing, 1.0)   # space between letters
@@ -395,30 +382,30 @@ class VoxyWindow(QMainWindow):
 
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Search...")
-        self.search_box.setFixedSize(220, 34)
-        self.search_box.setTextMargins(0, 0, 30, 0)
+        self.search_box.setFixedSize(260, 30)
+        self.search_box.setTextMargins(0, 0, 32, 0)
         self.search_box.setStyleSheet("""
             QLineEdit {
                 background: #d3d3d3;
                 color: #222222;
                 border: none;
-                border-radius: 17px;
-                padding-left: 14px;
+                border-radius: 8px;
+                padding-left: 12px;
                 font-size: 13px;
                 placeholder-text-color: #555555;
             }
         """)
 
         search_btn = QPushButton(self.search_box)
-        search_btn.setGeometry(220 - 31, 3, 28, 28)
+        search_btn.setGeometry(260 - 30, 3, 24, 24)
         search_btn.setIcon(make_icon("search", "#555555"))
-        search_btn.setIconSize(QSize(18, 18))
+        search_btn.setIconSize(QSize(16, 16))
         search_btn.setCursor(Qt.PointingHandCursor)
         search_btn.setToolTip("Search")
         search_btn.setAccessibleName("Search")
         search_btn.setStyleSheet("""
-            QPushButton { background: #ffffff; border: none; border-radius: 14px; }
-            QPushButton:hover { background: #eeeeee; }
+            QPushButton { background: transparent; border: none; border-radius: 6px; }
+            QPushButton:hover { background: rgba(0, 0, 0, 0.08); }
         """)
 
         header_layout.addWidget(self.search_box)
@@ -474,15 +461,22 @@ class VoxyWindow(QMainWindow):
         ):
             set_icon_button(button, kind, tip)
 
+        # The login button is green with a white icon
+        self.login_btn.setIcon(make_icon("login", "#ffffff"))
+        self.login_btn.setStyleSheet("""
+            QPushButton { background: #0f7a45; border: 1px solid #0f7a45; border-radius: 8px; }
+            QPushButton:hover, QPushButton:focus { background: #13975a; border-color: #13975a; }
+        """)
+
         # The account button shows the user's initial instead of an icon.
         self.logout_btn.setIcon(QIcon())
         self.logout_btn.setToolTip("Account")
         self.logout_btn.setAccessibleName("Account")
         self.logout_btn.setStyleSheet("""
-            QPushButton { background: #ffffff; color: #333333;
-                          border: 2px solid #d3d3d3; border-radius: 17px;
-                          font-size: 14px; font-weight: bold; padding: 0; }
-            QPushButton:hover, QPushButton:focus { background: #d3d3d3; }
+            QPushButton { background: #0f7a45; color: #ffffff;
+                          border: 1px solid #0f7a45; border-radius: 8px;
+                          font-size: 13px; font-weight: bold; padding: 0; }
+            QPushButton:hover, QPushButton:focus { background: #13975a; border-color: #13975a; }
         """)
 
         self.user_label.hide()
@@ -595,15 +589,15 @@ class VoxyWindow(QMainWindow):
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(12)
 
-        # Pre-order
+        # Pre-order (the one main action: light gray fill)
         btn_preorder = QPushButton("Pre-Order Now")
         btn_preorder.setCursor(Qt.PointingHandCursor)
         btn_preorder.setStyleSheet("""
             QPushButton {
-                background: rgba(255, 255, 255, 0.15);
-                border: 1px solid rgba(255, 255, 255, 0.4);
-                border-radius: 20px;
-                color: #ffffff;
+                background: #d3d3d3;
+                border: none;
+                border-radius: 8px;
+                color: #111111;
                 padding: 10px 22px;
                 min-height: 20px;
                 font-weight: bold;
@@ -611,25 +605,25 @@ class VoxyWindow(QMainWindow):
 
             QPushButton:hover {
                 background: #ffffff;
-                color: #000000;
             }
         """)
 
-        # Demo
+        # Demo (normal button: charcoal fill, hairline border)
         btn_demo = QPushButton("Try the Demo")
         btn_demo.setCursor(Qt.PointingHandCursor)
         btn_demo.setStyleSheet("""
             QPushButton {
-                background: rgba(0, 0, 0, 0.6);
-                border: 1px solid rgba(255, 255, 255, 0.2);
-                border-radius: 20px;
+                background: #141414;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 8px;
                 color: #ffffff;
                 padding: 10px 22px;
                 min-height: 20px;
             }
 
             QPushButton:hover {
-                border-color: rgba(255, 255, 255, 0.5);
+                background: #1b1b1b;
+                border-color: #d3d3d3;
             }
         """)
 
@@ -687,9 +681,6 @@ class VoxyWindow(QMainWindow):
             if signed_in else "Welcome, we're glad you're here."
         )
 
-        self.user_label.setText(f"Hi, {name.split('@')[0]}" if signed_in else "")
-        self.user_label.setTextFormat(Qt.PlainText)
-        self.user_label.setVisible(signed_in)
         self.logout_btn.setText(name[:1].upper() if signed_in else "")
         self.logout_btn.setVisible(signed_in)
         self.login_btn.setVisible(not signed_in)

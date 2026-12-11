@@ -26,7 +26,7 @@ def eye_icon(slashed):
     pixmap.fill(Qt.transparent)
     p = QPainter(pixmap)
     p.setRenderHint(QPainter.Antialiasing)
-    p.setPen(QPen(QColor("#b5b0a4"), 2.5))
+    p.setPen(QPen(QColor("#9a9a9a"), 2.5))
     p.drawEllipse(3, 9, 26, 14)
     p.drawEllipse(12, 12, 8, 8)
     if slashed:
@@ -65,19 +65,21 @@ class LoginPanel(QWidget):
 
         self.panel = QFrame(self)
         self.panel.setObjectName("panel")
+        # Squared style: charcoal inputs, hairline borders, 8px corners,
+        # one light-gray main button.
         self.panel.setStyleSheet("""
-            #panel { background: #000000; border-left: 1px solid rgba(255,255,255,0.4); }
+            #panel { background: #000000; border-left: 1px solid rgba(255,255,255,0.12); }
             QLabel { color: #ffffff; background: transparent; }
             QLineEdit {
-                background: #0d0d0d; color: #ffffff; padding: 10px;
-                border: 1px solid rgba(255,255,255,0.3); border-radius: 8px;
+                background: #1b1b1b; color: #ffffff; padding: 9px 10px;
+                border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
             }
-            QLineEdit:focus { border-color: #ffffff; }
-            QPushButton { color: #aaaaaa; background: transparent; border: none; padding: 8px; }
+            QLineEdit:focus { border-color: #d3d3d3; }
+            QPushButton { color: #9a9a9a; background: transparent; border: none; padding: 8px; }
             QPushButton:hover, QPushButton:focus { color: #ffffff; }
-            #submit { background: #ffffff; color: #000000; border-radius: 18px;
+            #submit { background: #d3d3d3; color: #111111; border-radius: 8px;
                       padding: 10px; font-weight: bold; }
-            #submit:hover, #submit:focus { background: #cccccc; }
+            #submit:hover, #submit:focus { background: #ffffff; color: #111111; }
         """)
 
         layout = QVBoxLayout(self.panel)

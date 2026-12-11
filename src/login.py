@@ -1,8 +1,4 @@
 """VOXY side login / register panel."""
-import hashlib
-import hmac
-import json
-import os
 
 from PySide6.QtCore import (
     Qt, QEvent, QPoint, QPropertyAnimation, QEasingCurve, Signal
@@ -20,21 +16,39 @@ from PySide6.QtWidgets import (
     QLineEdit
 )
 
-USERS_FILE = os.path.join(os.path.expanduser("~"), ".voxy_users.json")
+from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QPen
+
+import supabase_auth
+
+
+def eye_icon(slashed):
+    pixmap = QPixmap(32, 32)
+    pixmap.fill(Qt.transparent)
+    p = QPainter(pixmap)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(QPen(QColor("#b5b0a4"), 2.5))
+    p.drawEllipse(3, 9, 26, 14)
+    p.drawEllipse(12, 12, 8, 8)
+    if slashed:
+        p.drawLine(6, 27, 26, 5)
+    p.end()
+    return QIcon(pixmap)
+
+
+def add_eye(field):
+    """Eye button inside a password box to show or hide the text."""
+    action = field.addAction(eye_icon(False), QLineEdit.TrailingPosition)
+
+    def toggle():
+        hidden = field.echoMode() == QLineEdit.Password
+        field.setEchoMode(QLineEdit.Normal if hidden else QLineEdit.Password)
+        action.setIcon(eye_icon(hidden))
+
+    action.triggered.connect(toggle)
+
 
 
 PANEL_WIDTH = 380
-
-
-def load_users():
-    if not os.path.exists(USERS_FILE):
-        return {}
-    with open(USERS_FILE, encoding="utf-8") as f:
-        return json.load(f)
-
-
-def hash_password(password, salt):
-    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 200_000).hex()
 
 
 class LoginPanel(QWidget):
@@ -76,14 +90,16 @@ class LoginPanel(QWidget):
         self.title.setStyleSheet("font-size: 26px; font-weight: bold;")
         layout.addWidget(self.title)
 
-        self.username = QLineEdit(placeholderText="Username")
+        self.username = QLineEdit(placeholderText="Email")
         self.password = QLineEdit(placeholderText="Password")
         self.confirm = QLineEdit(placeholderText="Confirm password")
         for field in (self.username, self.password, self.confirm):
             field.returnPressed.connect(self.submit)
             layout.addWidget(field)
         self.password.setEchoMode(QLineEdit.Password)
+        add_eye(self.password)
         self.confirm.setEchoMode(QLineEdit.Password)
+        add_eye(self.confirm)
 
         self.message = QLabel(wordWrap=True)
         self.message.setStyleSheet("color: #ff8080;")
@@ -163,37 +179,29 @@ class LoginPanel(QWidget):
         return super().eventFilter(obj, event)
 
     def submit(self):
-        name = self.username.text().strip()
+        email = self.username.text().strip().lower()
         password = self.password.text()
-        if not name or not password:
-            self.message.setText("Enter a username and password.")
+        if "@" not in email or not password:
+            self.message.setText("Enter your email and password.")
             return
-        try:
-            users = load_users()
-            key = name.lower()
-            if self.signup_mode:
-                if key in users:
-                    self.message.setText("That username is taken. Choose another.")
-                    return
-                if len(password) < 8:
-                    self.message.setText("Use at least 8 characters for the password.")
-                    return
-                if password != self.confirm.text():
-                    self.message.setText("The passwords don't match.")
-                    return
-                salt = os.urandom(16)
-                users[key] = {"salt": salt.hex(), "hash": hash_password(password, salt)}
-                with open(USERS_FILE, "w", encoding="utf-8") as f:
-                    json.dump(users, f)
-            else:
-                user = users.get(key)
-                if not user or not hmac.compare_digest(
-                        user["hash"], hash_password(password, bytes.fromhex(user["salt"]))):
-                    self.message.setText("Wrong username or password.")
-                    return
-        except (OSError, ValueError, KeyError):
-            self.message.setText(f"Can't read or save accounts. Check {USERS_FILE}")
+        if self.signup_mode:
+            if len(password) < 8:
+                self.message.setText("Use at least 8 characters for the password.")
+                return
+            if password != self.confirm.text():
+                self.message.setText("The passwords don't match.")
+                return
+            data, error = supabase_auth.sign_up(email, password)
+        else:
+            data, error = supabase_auth.sign_in(email, password)
+        if error:
+            self.message.setText(error)
+            return
+        if not data.get("access_token"):
+            # Supabase is waiting for the email to be confirmed.
+            self.set_mode(False)
+            self.message.setText("Check your email to confirm, then log in.")
             return
         self.username.clear()
-        self.logged_in.emit(name)
+        self.logged_in.emit(email)
         self.close_panel()

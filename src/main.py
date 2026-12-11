@@ -683,11 +683,11 @@ class VoxyWindow(QMainWindow):
         signed_in = name is not None
 
         self.greeting.setText(
-            f"Welcome back, {name}. Good to see you."
+            f"Welcome back, {name.split('@')[0]}. Good to see you."
             if signed_in else "Welcome, we're glad you're here."
         )
 
-        self.user_label.setText(f"Hi, {name}" if signed_in else "")
+        self.user_label.setText(f"Hi, {name.split('@')[0]}" if signed_in else "")
         self.user_label.setTextFormat(Qt.PlainText)
         self.user_label.setVisible(signed_in)
         self.logout_btn.setText(name[:1].upper() if signed_in else "")

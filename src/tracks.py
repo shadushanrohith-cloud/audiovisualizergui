@@ -230,7 +230,15 @@ class TracksPage(QWidget):
         if check and not check():
             return
 
+        left = self.uploads_left()
+        if left <= 0:
+            self.limit_reached()
+            return
+
         files, _ = QFileDialog.getOpenFileNames(self, "Upload tracks", "", AUDIO_FILTER)
+        over_limit = len(files) > left
+        if over_limit:
+            files = files[:int(left)]
         last_id = None
         failed = []
         for src in files:
@@ -244,12 +252,15 @@ class TracksPage(QWidget):
                     n += 1
                 shutil.copy2(src, dest)
                 last_id = dbt.add_track(base, dest, os.path.getsize(dest))
+                self.count_upload()
             except OSError as e:
                 failed.append(f"{os.path.basename(src)}: {e}")
         if files:
             self.reload(select_id=last_id)
         if failed:
             QMessageBox.warning(self, "Some files were not saved", "\n".join(failed))
+        if over_limit:
+            self.limit_reached()
 
     def remove_track(self):
         check = getattr(self, "can_upload", None)

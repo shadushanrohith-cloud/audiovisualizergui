@@ -65,21 +65,27 @@ class LoginPanel(QWidget):
 
         self.panel = QFrame(self)
         self.panel.setObjectName("panel")
-        # Squared style: charcoal inputs, hairline borders, 8px corners,
-        # one light-gray main button.
         self.panel.setStyleSheet("""
-            #panel { background: #000000; border-left: 1px solid rgba(255,255,255,0.12); }
-            QLabel { color: #ffffff; background: transparent; }
+            #panel { background: #141414; border-left: 1px solid rgba(255,255,255,0.08); }
+            QLabel { color: #cccccc; background: transparent; font-family: 'Segoe UI'; }
+            QLabel#title { color: #ffffff; font-size: 24px; font-weight: 600; }
+            QLabel#error { color: #ff8080; }
             QLineEdit {
                 background: #1b1b1b; color: #ffffff; padding: 9px 10px;
+                font-family: 'Segoe UI'; placeholder-text-color: #9a9a9a;
                 border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
             }
             QLineEdit:focus { border-color: #d3d3d3; }
-            QPushButton { color: #9a9a9a; background: transparent; border: none; padding: 8px; }
-            QPushButton:hover, QPushButton:focus { color: #ffffff; }
-            #submit { background: #d3d3d3; color: #111111; border-radius: 8px;
-                      padding: 10px; font-weight: bold; }
-            #submit:hover, #submit:focus { background: #ffffff; color: #111111; }
+            QPushButton {
+                background: #141414; color: #ffffff; padding: 9px;
+                font-family: 'Segoe UI';
+                border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;
+            }
+            QPushButton:hover, QPushButton:focus { background: #1b1b1b; border-color: #d3d3d3; }
+            QPushButton:disabled { background: #2a2a2a; color: #777777; border-color: #2a2a2a; }
+            #submit { background: #d3d3d3; color: #111111; border: none; font-weight: 600; }
+            #submit:hover, #submit:focus { background: #ffffff; }
+            #submit:disabled { background: #2a2a2a; color: #777777; }
         """)
 
         layout = QVBoxLayout(self.panel)
@@ -88,8 +94,7 @@ class LoginPanel(QWidget):
 
         layout.addSpacing(60)
 
-        self.title = QLabel()
-        self.title.setStyleSheet("font-size: 26px; font-weight: bold;")
+        self.title = QLabel(objectName="title")
         layout.addWidget(self.title)
 
         self.username = QLineEdit(placeholderText="Email")
@@ -103,8 +108,7 @@ class LoginPanel(QWidget):
         self.confirm.setEchoMode(QLineEdit.Password)
         add_eye(self.confirm)
 
-        self.message = QLabel(wordWrap=True)
-        self.message.setStyleSheet("color: #ff8080;")
+        self.message = QLabel(wordWrap=True, objectName="error")
         layout.addWidget(self.message)
 
         self.submit_btn = QPushButton(objectName="submit")

@@ -47,42 +47,59 @@ class PlansDialog(QDialog):
         self.choice = None
         self.setWindowTitle("VOXY Plans")
         self.setStyleSheet("""
-            QDialog { background: #080808; }
-            QLabel { color: #f4f1e8; font-size: 14px; background: transparent; }
-            QFrame#card { background: #161616; border: 1px solid #3a3322; border-radius: 18px; }
-            QPushButton { background: #e6b943; color: #111111; border: none;
-                          border-radius: 20px; padding: 12px 28px; font-weight: bold; }
-            QPushButton:hover { background: #f5cd5f; }
+            QDialog { background: #000000; }
+            QLabel { color: #cccccc; font-size: 14px; background: transparent; font-family: 'Segoe UI'; }
+            QLabel#title { color: #ffffff; font-size: 26px; font-weight: 600; }
+            QLabel#heading { color: #ffffff; font-size: 20px; font-weight: 600; }
+            QLabel#hint { color: #9a9a9a; font-size: 12px; }
+            QFrame#card { background: #141414; border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; }
+            QFrame#card:hover { background: #1b1b1b; border-color: #d3d3d3; }
+            QPushButton {
+                background: #141414; color: #ffffff; padding: 10px 24px;
+                font-family: 'Segoe UI';
+                border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;
+            }
+            QPushButton:hover, QPushButton:focus { background: #1b1b1b; border-color: #d3d3d3; }
+            QPushButton:disabled { background: #2a2a2a; color: #777777; border-color: #2a2a2a; }
+            QPushButton#main { background: #d3d3d3; color: #111111; border: none; font-weight: 600; }
+            QPushButton#main:hover, QPushButton#main:focus { background: #ffffff; }
         """)
         page = QVBoxLayout(self)
         page.setContentsMargins(40, 32, 40, 32)
         page.setSpacing(24)
         title = QLabel("You've used your 3 free uploads" if limit_reached else "Choose your VOXY plan")
-        title.setStyleSheet("font-size: 26px; font-weight: bold;")
+        title.setObjectName("title")
         title.setAlignment(Qt.AlignCenter)
         page.addWidget(title)
         row = QHBoxLayout()
         row.setSpacing(20)
         row.addStretch()
         if not limit_reached:
-            row.addWidget(self._card("VOXY Free", "Upload up to 3 tracks free.", "Start free", "free"))
+            row.addWidget(self._card("VOXY Free", "Upload up to 3 tracks free.", "Start free", "free", False))
         row.addWidget(self._card("VOXY Pro", "Unlimited track uploads.\nDemo only: no payment is taken.",
-                                 "Activate Pro demo", "pro"))
+                                 "Activate Pro demo", "pro", True))
         row.addStretch()
         page.addLayout(row)
 
-    def _card(self, name, text, button_text, choice):
+    def _card(self, name, text, button_text, choice, main):
         card = QFrame()
         card.setObjectName("card")
         card.setFixedSize(300, 230)
         col = QVBoxLayout(card)
         col.setContentsMargins(26, 24, 26, 24)
         heading = QLabel(name)
-        heading.setStyleSheet("font-size: 22px; font-weight: bold; color: #e6b943;")
+        heading.setObjectName("heading")
         button = QPushButton(button_text)
+        if main:
+            button.setObjectName("main")
         button.clicked.connect(lambda: self._pick(choice))
         col.addWidget(heading)
-        col.addWidget(QLabel(text))
+        body, _, note = text.partition("\n")
+        col.addWidget(QLabel(body))
+        if note:
+            hint = QLabel(note)
+            hint.setObjectName("hint")
+            col.addWidget(hint)
         col.addStretch()
         col.addWidget(button)
         return card

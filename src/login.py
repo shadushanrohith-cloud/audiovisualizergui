@@ -26,7 +26,7 @@ def eye_icon(slashed):
     pixmap.fill(Qt.transparent)
     p = QPainter(pixmap)
     p.setRenderHint(QPainter.Antialiasing)
-    p.setPen(QPen(QColor("#b5b0a4"), 2.5))
+    p.setPen(QPen(QColor("#9a9a9a"), 2.5))
     p.drawEllipse(3, 9, 26, 14)
     p.drawEllipse(12, 12, 8, 8)
     if slashed:
@@ -66,18 +66,26 @@ class LoginPanel(QWidget):
         self.panel = QFrame(self)
         self.panel.setObjectName("panel")
         self.panel.setStyleSheet("""
-            #panel { background: #000000; border-left: 1px solid rgba(255,255,255,0.4); }
-            QLabel { color: #ffffff; background: transparent; }
+            #panel { background: #141414; border-left: 1px solid rgba(255,255,255,0.08); }
+            QLabel { color: #cccccc; background: transparent; font-family: 'Segoe UI'; }
+            QLabel#title { color: #ffffff; font-size: 24px; font-weight: 600; }
+            QLabel#error { color: #ff8080; }
             QLineEdit {
-                background: #0d0d0d; color: #ffffff; padding: 10px;
-                border: 1px solid rgba(255,255,255,0.3); border-radius: 8px;
+                background: #1b1b1b; color: #ffffff; padding: 9px 10px;
+                font-family: 'Segoe UI'; placeholder-text-color: #9a9a9a;
+                border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
             }
-            QLineEdit:focus { border-color: #ffffff; }
-            QPushButton { color: #aaaaaa; background: transparent; border: none; padding: 8px; }
-            QPushButton:hover, QPushButton:focus { color: #ffffff; }
-            #submit { background: #ffffff; color: #000000; border-radius: 18px;
-                      padding: 10px; font-weight: bold; }
-            #submit:hover, #submit:focus { background: #cccccc; }
+            QLineEdit:focus { border-color: #d3d3d3; }
+            QPushButton {
+                background: #141414; color: #ffffff; padding: 9px;
+                font-family: 'Segoe UI';
+                border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;
+            }
+            QPushButton:hover, QPushButton:focus { background: #1b1b1b; border-color: #d3d3d3; }
+            QPushButton:disabled { background: #2a2a2a; color: #777777; border-color: #2a2a2a; }
+            #submit { background: #d3d3d3; color: #111111; border: none; font-weight: 600; }
+            #submit:hover, #submit:focus { background: #ffffff; }
+            #submit:disabled { background: #2a2a2a; color: #777777; }
         """)
 
         layout = QVBoxLayout(self.panel)
@@ -86,8 +94,7 @@ class LoginPanel(QWidget):
 
         layout.addSpacing(60)
 
-        self.title = QLabel()
-        self.title.setStyleSheet("font-size: 26px; font-weight: bold;")
+        self.title = QLabel(objectName="title")
         layout.addWidget(self.title)
 
         self.username = QLineEdit(placeholderText="Email")
@@ -101,8 +108,7 @@ class LoginPanel(QWidget):
         self.confirm.setEchoMode(QLineEdit.Password)
         add_eye(self.confirm)
 
-        self.message = QLabel(wordWrap=True)
-        self.message.setStyleSheet("color: #ff8080;")
+        self.message = QLabel(wordWrap=True, objectName="error")
         layout.addWidget(self.message)
 
         self.submit_btn = QPushButton(objectName="submit")

@@ -698,10 +698,7 @@ class VoxyWindow(QMainWindow):
 
     def limit_reached(self):
 
-        QMessageBox.warning(
-            self, "Upload limit reached",
-            "The Free plan allows 3 track uploads. Upgrade to upload more."
-        )
+        # Go straight to the upgrade window, no extra "OK" message first
         self.show_plans(limit_reached=True)
 
     def require_login(self):

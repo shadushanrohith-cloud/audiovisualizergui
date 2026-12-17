@@ -1,7 +1,5 @@
 """VOXY plans: 3 free uploads per user, then Pro (demo, no payment)."""
-import json
-import os
-
+import supabase_auth
 from PySide6.QtCore import Qt, QPoint, QRect, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
@@ -9,77 +7,42 @@ from PySide6.QtWidgets import (
 )
 
 FREE_LIMIT = 3
-DEBUG = False   # set to True to print the user name and plan info in the terminal
-DATA_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plans_data.json")
 
 
 # ============================================================
-# STORAGE
+# STORAGE (Supabase: the counts live on the server, not in a file)
 # ============================================================
-
-def _key(user):
-    # Same account no matter how the name is typed: "Bob@X.com " == "bob@x.com"
-    return (user or "").strip().lower()
-
-
-def _load():
-    try:
-        with open(DATA_FILE, encoding="utf-8") as f:
-            data = json.load(f)
-            return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def _save(data):
-    tmp = DATA_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp, DATA_FILE)   # never leaves a half-written file
-
-
-def _info(user):
-    data = _load()
-    k = _key(user)
-    # also find entries saved earlier under a differently typed name
-    for name, info in data.items():
-        if _key(name) == k:
-            return info
-    return {}
-
-
-def _update(user, **changes):
-    data = _load()
-    k = _key(user)
-    # merge any old differently-typed entry into the clean key
-    merged = {}
-    for name in list(data):
-        if _key(name) == k:
-            merged.update(data.pop(name))
-    merged.update(changes)
-    data[k] = merged
-    _save(data)
-
 
 def remaining(user):
-    info = _info(user)
-    if DEBUG:
-        print(f"DEBUG remaining: user={user!r} info={info} file={DATA_FILE}")
-    if info.get("pro"):
+    """Free uploads left. float('inf') for Pro. 0 if Supabase can't be reached."""
+    rows, error = supabase_auth.api(
+        "GET", "profiles?select=plan,generations_used&limit=1", user)
+    if error:
+        print("Supabase:", error)
+        return 0
+    if not rows:                       # profile row is created on first use
+        return FREE_LIMIT
+    if rows[0]["plan"] == "pro":
         return float("inf")
-    return max(0, FREE_LIMIT - info.get("used", 0))
+    return max(0, FREE_LIMIT - rows[0]["generations_used"])
 
 
 def add_upload(user):
-    _update(user, used=_info(user).get("used", 0) + 1)
+    """Use one free try on the server (a Pro user is not counted)."""
+    _, error = supabase_auth.api("POST", "rpc/use_generation", user, {})
+    if error:
+        print("Supabase:", error)
 
 
 def activate_pro(user, plan=None):
-    _update(user, pro=True, plan=plan)
+    """Demo only: switches this account to Pro on the server."""
+    _, error = supabase_auth.api("POST", "rpc/activate_pro_demo", user, {})
+    if error:
+        print("Supabase:", error)
 
 
 def deactivate_pro(user):
-    _update(user, pro=False, plan=None)
+    """Not available: users cannot change their own plan back."""
 
 
 # ============================================================

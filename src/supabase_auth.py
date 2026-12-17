@@ -64,9 +64,78 @@ def _post(path, email, password):
         return None, "Can't reach the server. Check your internet."
 
 
+_sessions = {}   # email -> {"access": ..., "refresh": ...}, kept only in memory
+
+
+def _key(email):
+    return (email or "").strip().lower()
+
+
+def _remember(email, data):
+    if data and data.get("access_token"):
+        _sessions[_key(email)] = {
+            "access": data["access_token"],
+            "refresh": data.get("refresh_token"),
+        }
+
+
 def sign_up(email, password):
-    return _post("signup", email, password)
+    data, error = _post("signup", email, password)
+    if not error:
+        _remember(email, data)
+    return data, error
 
 
 def sign_in(email, password):
-    return _post("token?grant_type=password", email, password)
+    data, error = _post("token?grant_type=password", email, password)
+    if not error:
+        _remember(email, data)
+    return data, error
+
+
+def _http(method, url, token, payload=None):
+    headers = {"apikey": SUPABASE_KEY, "Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    data = None if payload is None else json.dumps(payload).encode()
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(request, timeout=10) as response:
+        text = response.read().decode() or "null"
+        return json.loads(text)
+
+
+def _refresh(email):
+    session = _sessions.get(_key(email))
+    if not session or not session.get("refresh"):
+        return False
+    try:
+        data = _http("POST", f"{SUPABASE_URL.rstrip('/')}/auth/v1/token?grant_type=refresh_token",
+                     None, {"refresh_token": session["refresh"]})
+    except (OSError, ValueError):
+        return False
+    _remember(email, data)
+    return True
+
+
+def api(method, path, email, payload=None):
+    """Call the Supabase database as this logged-in user. Returns (data, error)."""
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        return None, "Missing .env settings."
+    url = f"{SUPABASE_URL.rstrip('/')}/rest/v1/{path}"
+    for attempt in (1, 2):
+        session = _sessions.get(_key(email))
+        if not session:
+            return None, "Not logged in."
+        try:
+            return _http(method, url, session["access"], payload), None
+        except urllib.error.HTTPError as error:
+            if error.code == 401 and attempt == 1 and _refresh(email):
+                continue                      # token expired: refreshed, try once more
+            try:
+                detail = json.load(error).get("message", "")
+            except (ValueError, AttributeError):
+                detail = ""
+            return None, f"Error {error.code} {detail}".strip()
+        except (OSError, ValueError):
+            return None, "Can't reach the server."
+    return None, "Error"

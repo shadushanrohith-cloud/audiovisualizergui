@@ -39,16 +39,24 @@ SUPABASE_URL = _env.get("SUPABASE_URL", "")
 SUPABASE_KEY = _env.get("SUPABASE_PUBLISHABLE_KEY") or _env.get("SUPABASE_KEY", "")
 
 
-def _post(path, email, password):
-    """Return (data, error_message)."""
+OFFLINE = "Can't reach the server. Check your internet connection and try again."
+
+FRIENDLY = {
+    "email_not_confirmed": "Please confirm your email first. Check your inbox and your spam folder.",
+    "over_email_send_rate_limit": "Too many emails were sent. Please try again in a while.",
+    "over_request_rate_limit": "Too many attempts. Please wait a moment and try again.",
+    "weak_password": "That password is too weak. Try a longer one.",
+}
+WRONG = "Wrong email/username or password."
+
+
+def _request(path, payload):
+    """POST to Supabase. Returns (data, error) where error is (status, code, message)."""
     if not SUPABASE_URL or not SUPABASE_KEY:
-        found = [p for p in _env_paths() if os.path.exists(p)]
-        if not found:
-            return None, "No .env file found. Put it in: " + _env_paths()[0]
-        return None, "The .env file needs SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY."
+        return None, (0, "config", "Missing .env file. Copy .env.example to .env and fill it in.")
     request = urllib.request.Request(
-        f"{SUPABASE_URL.rstrip('/')}/auth/v1/{path}",
-        data=json.dumps({"email": email, "password": password}).encode(),
+        f"{SUPABASE_URL.rstrip('/')}/{path}",
+        data=json.dumps(payload).encode(),
         headers={"apikey": SUPABASE_KEY, "Content-Type": "application/json"},
     )
     try:
@@ -59,38 +67,72 @@ def _post(path, email, password):
             body = json.load(error)
         except ValueError:
             body = {}
-        return None, body.get("msg") or body.get("error_description") or f"Error {error.code}"
+        code = body.get("error_code") or body.get("code") or ""
+        message = body.get("msg") or body.get("message") or body.get("error_description") or ""
+        return None, (error.code, str(code), str(message))
     except (OSError, ValueError):
-        return None, "Can't reach the server. Check your internet."
+        return None, (0, "offline", OFFLINE)
 
 
-_sessions = {}   # email -> {"access": ..., "refresh": ...}, kept only in memory
+_sessions = {}   # name -> {"access": ..., "refresh": ...}, kept only in memory
 
 
-def _key(email):
-    return (email or "").strip().lower()
+def _key(name):
+    return (name or "").strip().lower()
 
 
-def _remember(email, data):
+def _remember(name, data):
     if data and data.get("access_token"):
-        _sessions[_key(email)] = {
+        _sessions[_key(name)] = {
             "access": data["access_token"],
             "refresh": data.get("refresh_token"),
         }
 
 
-def sign_up(email, password):
-    data, error = _post("signup", email, password)
-    if not error:
-        _remember(email, data)
-    return data, error
+def sign_up(email, username, password):
+    """Returns (info, error). info["confirmed"] is False when an email must be confirmed first."""
+    data, err = _request("auth/v1/signup", {
+        "email": email, "password": password, "data": {"username": username},
+    })
+    if err:
+        status, code, message = err
+        if code in FRIENDLY:
+            return None, FRIENDLY[code]
+        if code in ("offline", "config"):
+            return None, message
+        if status >= 500 or "Database error" in message:
+            return None, "That username is already taken. Try another one."
+        return None, message or "Could not create the account."
+    _remember(username, data)
+    return {"name": username, "confirmed": bool(data.get("access_token"))}, None
 
 
-def sign_in(email, password):
-    data, error = _post("token?grant_type=password", email, password)
-    if not error:
-        _remember(email, data)
-    return data, error
+def sign_in(identifier, password):
+    """identifier is an email or a username. Returns (info, error)."""
+    identifier = _key(identifier)
+    if "@" in identifier:
+        data, err = _request("auth/v1/token?grant_type=password",
+                             {"email": identifier, "password": password})
+    else:
+        data, err = _request("functions/v1/login",
+                             {"identifier": identifier, "password": password})
+    if err:
+        status, code, message = err
+        if code in FRIENDLY:
+            return None, FRIENDLY[code]
+        if code in ("offline", "config"):
+            return None, message
+        if status in (400, 401, 403, 422):
+            return None, WRONG          # same answer for a wrong user or a wrong password
+        return None, "Something went wrong. Please try again."
+    _remember(identifier, data)
+    name = identifier
+    rows, _ = api("GET", "profiles?select=username&limit=1", identifier)
+    if rows and rows[0].get("username"):
+        name = rows[0]["username"]
+    if name != identifier:
+        _sessions[_key(name)] = _sessions.pop(_key(identifier))
+    return {"name": name}, None
 
 
 def _http(method, url, token, payload=None):
@@ -100,12 +142,11 @@ def _http(method, url, token, payload=None):
     data = None if payload is None else json.dumps(payload).encode()
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     with urllib.request.urlopen(request, timeout=10) as response:
-        text = response.read().decode() or "null"
-        return json.loads(text)
+        return json.loads(response.read().decode() or "null")
 
 
-def _refresh(email):
-    session = _sessions.get(_key(email))
+def _refresh(name):
+    session = _sessions.get(_key(name))
     if not session or not session.get("refresh"):
         return False
     try:
@@ -113,29 +154,25 @@ def _refresh(email):
                      None, {"refresh_token": session["refresh"]})
     except (OSError, ValueError):
         return False
-    _remember(email, data)
+    _remember(name, data)
     return True
 
 
-def api(method, path, email, payload=None):
-    """Call the Supabase database as this logged-in user. Returns (data, error)."""
+def api(method, path, name, payload=None):
+    """Call the database as this logged-in user. Returns (data, error_text)."""
     if not SUPABASE_URL or not SUPABASE_KEY:
         return None, "Missing .env settings."
     url = f"{SUPABASE_URL.rstrip('/')}/rest/v1/{path}"
     for attempt in (1, 2):
-        session = _sessions.get(_key(email))
+        session = _sessions.get(_key(name))
         if not session:
             return None, "Not logged in."
         try:
             return _http(method, url, session["access"], payload), None
         except urllib.error.HTTPError as error:
-            if error.code == 401 and attempt == 1 and _refresh(email):
+            if error.code == 401 and attempt == 1 and _refresh(name):
                 continue                      # token expired: refreshed, try once more
-            try:
-                detail = json.load(error).get("message", "")
-            except (ValueError, AttributeError):
-                detail = ""
-            return None, f"Error {error.code} {detail}".strip()
+            return None, f"Error {error.code}"
         except (OSError, ValueError):
-            return None, "Can't reach the server."
+            return None, OFFLINE
     return None, "Error"

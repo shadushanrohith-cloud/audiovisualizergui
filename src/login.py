@@ -18,6 +18,8 @@ from PySide6.QtWidgets import (
 
 from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QPen
 
+import re
+
 import supabase_auth
 
 
@@ -97,10 +99,11 @@ class LoginPanel(QWidget):
         self.title = QLabel(objectName="title")
         layout.addWidget(self.title)
 
-        self.username = QLineEdit(placeholderText="Email")
+        self.username = QLineEdit(placeholderText="Email or username")
+        self.handle = QLineEdit(placeholderText="Username (3-20: a-z, 0-9, _)")
         self.password = QLineEdit(placeholderText="Password")
         self.confirm = QLineEdit(placeholderText="Confirm password")
-        for field in (self.username, self.password, self.confirm):
+        for field in (self.username, self.handle, self.password, self.confirm):
             field.returnPressed.connect(self.submit)
             layout.addWidget(field)
         self.password.setEchoMode(QLineEdit.Password)
@@ -138,6 +141,9 @@ class LoginPanel(QWidget):
         self.submit_btn.setText("Sign up" if signup else "Log in")
         self.switch_btn.setText("Have an account? Log in" if signup else "New to VOXY? Sign up")
         self.confirm.setVisible(signup)
+        self.handle.setVisible(signup)
+        self.username.setPlaceholderText("Email" if signup else "Email or username")
+        self.handle.clear()
         self.password.clear()
         self.confirm.clear()
         self.message.clear()
@@ -185,29 +191,36 @@ class LoginPanel(QWidget):
         return super().eventFilter(obj, event)
 
     def submit(self):
-        email = self.username.text().strip().lower()
+        identifier = self.username.text().strip().lower()
         password = self.password.text()
-        if "@" not in email or not password:
-            self.message.setText("Enter your email and password.")
+        if not identifier or not password:
+            self.message.setText("Enter your email or username and your password.")
             return
         if self.signup_mode:
+            username = self.handle.text().strip().lower()
+            if "@" not in identifier:
+                self.message.setText("Enter a valid email address.")
+                return
+            if not re.fullmatch(r"[a-z0-9_]{3,20}", username):
+                self.message.setText("Username: 3 to 20 letters, numbers or _.")
+                return
             if len(password) < 8:
                 self.message.setText("Use at least 8 characters for the password.")
                 return
             if password != self.confirm.text():
                 self.message.setText("The passwords don't match.")
                 return
-            data, error = supabase_auth.sign_up(email, password)
+            info, error = supabase_auth.sign_up(identifier, username, password)
         else:
-            data, error = supabase_auth.sign_in(email, password)
+            info, error = supabase_auth.sign_in(identifier, password)
         if error:
             self.message.setText(error)
             return
-        if not data.get("access_token"):
+        if self.signup_mode and not info["confirmed"]:
             # Supabase is waiting for the email to be confirmed.
             self.set_mode(False)
-            self.message.setText("Check your email to confirm, then log in.")
+            self.message.setText("Check your email to confirm your account, then log in.")
             return
         self.username.clear()
-        self.logged_in.emit(email)
+        self.logged_in.emit(info["name"])
         self.close_panel()

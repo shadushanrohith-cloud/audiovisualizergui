@@ -40,7 +40,7 @@ from output import OutputPage
 from about_us import AboutPage
 from login import LoginPanel
 import subscription
-
+import supabase_auth
 
 # ============================================================
 # FEATURE CARD
@@ -685,6 +685,14 @@ class VoxyWindow(QMainWindow):
         self.logout_btn.setVisible(signed_in)
         self.login_btn.setVisible(not signed_in)
 
+    def logout_user(self):
+
+        if self.current_user:
+            supabase_auth.sign_out(self.current_user)
+
+        self.set_user(None)
+        self.switch_page(0)
+
     def show_plans(self, limit_reached=False):
 
         dialog = subscription.PlansDialog(self, limit_reached)
@@ -692,13 +700,10 @@ class VoxyWindow(QMainWindow):
 
         if dialog.choice == "free":
             self.switch_page(2)
-        elif dialog.choice == "pro" and self.require_login():
-            subscription.activate_pro(self.current_user)
-            QMessageBox.information(self, "VOXY Pro", "Pro demo is active.")
 
     def limit_reached(self):
 
-        # Go straight to the upgrade window, no extra "OK" message first
+        # Go straight to the upgrade window
         self.show_plans(limit_reached=True)
 
     def require_login(self):
@@ -717,7 +722,9 @@ class VoxyWindow(QMainWindow):
             QMenu::item { padding: 8px 24px; }
             QMenu::item:selected { background: #333333; }
         """)
-        menu.addAction("Log Out", lambda: self.set_user(None))
+
+        menu.addAction("Log Out", self.logout_user)
+
         menu.exec(self.logout_btn.mapToGlobal(
             self.logout_btn.rect().bottomLeft()
         ))

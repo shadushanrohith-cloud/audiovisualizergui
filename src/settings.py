@@ -333,7 +333,6 @@ class SettingsPanel(QWidget):
             return
         self.apply_theme()
         self.settings_saved.emit()
-        QMessageBox.information(self, "Settings", "Settings saved successfully.")
         self.close_panel()
 
     def reset_settings(self):

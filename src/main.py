@@ -194,6 +194,7 @@ class VoxyWindow(QMainWindow):
         names = ["Home", "Visuals", "Tracks", "Live", "Output", "About Us"]
         for index, name in enumerate(names):
             button = NavTab(name)
+            button.setFocusPolicy(Qt.NoFocus)
             button.setCursor(Qt.PointingHandCursor)
             button.clicked.connect(
                 lambda checked=False, i=index: self.switch_page(i))
@@ -460,14 +461,18 @@ class VoxyWindow(QMainWindow):
 
     def on_settings_saved(self):
         self.update_background(self.pages.currentIndex())
+
+        # 1. Restore the old styles first
+        self.runtime_scaler.apply(1.0)
+
+        # 2. Then apply the new theme
         for i in range(self.pages.count()):
             page = self.pages.widget(i)
             if hasattr(page, "apply_theme"):
                 page.apply_theme()
-
-        # Theme is applied once, between resetting and re-applying the scale
-        self.runtime_scaler.apply(1.0)
         self.apply_theme()
+
+        # 3. Remember the new styles and scale again
         self.runtime_scaler.rebuild_baseline()
         self.runtime_scaler.apply(settings.get_scale())
         self.settings_panel.resize_panel()

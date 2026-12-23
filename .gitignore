@@ -5,4 +5,5 @@ __pycache__/
 *.pyc
 plans_data.json
 accounts_data.json
+settings.json
 src/main_local_backup.py

@@ -1,9 +1,9 @@
-"""VOXY plans: 3 free uploads per user (counted on Supabase), then Pro."""
+"""VOXY plans: 3 free uploads per user, then Pro (demo, no payment)."""
 import supabase_auth
 from PySide6.QtCore import Qt, QPoint, QRect, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
-    QButtonGroup, QDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QRadioButton, QVBoxLayout
+    QButtonGroup, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QRadioButton, QVBoxLayout
 )
 
 FREE_LIMIT = 3
@@ -14,30 +14,35 @@ FREE_LIMIT = 3
 # ============================================================
 
 def remaining(user):
-    """Uploads left. float('inf') for Pro. 0 if Supabase can't be reached."""
+    """Free uploads left. float('inf') for Pro. 0 if Supabase can't be reached."""
     rows, error = supabase_auth.api(
-        "GET", "profiles?select=plan,uploads_used,uploads_limit&limit=1", user)
+        "GET", "profiles?select=plan,generations_used&limit=1", user)
     if error:
-        if error == supabase_auth.OFFLINE:
-            QMessageBox.warning(None, "No internet", supabase_auth.OFFLINE)
-        else:
-            print("Supabase:", error)
+        print("Supabase:", error)
         return 0
     if not rows:                       # profile row is created on first use
         return FREE_LIMIT
-    row = rows[0]
-    if row["plan"] == "pro":
+    if rows[0]["plan"] == "pro":
         return float("inf")
-    return max(0, row["uploads_limit"] - row["uploads_used"])
+    return max(0, FREE_LIMIT - rows[0]["generations_used"])
 
 
 def add_upload(user):
-    """Ask the server to count one upload (use_upload). Returns True if it was allowed."""
-    allowed, error = supabase_auth.api("POST", "rpc/use_upload", user, {})
+    """Use one free try on the server (a Pro user is not counted)."""
+    _, error = supabase_auth.api("POST", "rpc/use_generation", user, {})
     if error:
         print("Supabase:", error)
-        return False
-    return bool(allowed)
+
+
+def activate_pro(user, plan=None):
+    """Demo only: switches this account to Pro on the server."""
+    _, error = supabase_auth.api("POST", "rpc/activate_pro_demo", user, {})
+    if error:
+        print("Supabase:", error)
+
+
+def deactivate_pro(user):
+    """Not available: users cannot change their own plan back."""
 
 
 # ============================================================
@@ -169,16 +174,16 @@ class PlansDialog(QDialog):
 
         page.addStretch()
 
-        note = QLabel("Pro is set up by our team for now. Contact us to upgrade.")
+        note = QLabel("Demo only: no payment is taken.")
         note.setObjectName("hint")
         note.setAlignment(Qt.AlignCenter)
         page.addWidget(note)
 
-        go = QPushButton("Contact us to upgrade")
+        go = QPushButton("Activate Pro demo")
         go.setObjectName("main")
         go.setFixedSize(380, 46)
         go.setCursor(Qt.PointingHandCursor)
-        go.clicked.connect(lambda: self._pick(None))   # no local Pro switch any more
+        go.clicked.connect(lambda: self._pick("pro"))
         page.addWidget(go, 0, Qt.AlignHCenter)
 
     def _row(self, name, text, hint, button_text, choice, main):

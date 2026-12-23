@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget
 
 import theme
@@ -6,20 +6,10 @@ import theme
 
 class OutputPage(QWidget):
 
-    def __init__(self):
-        super().__init__()
-
-        self.setAttribute(Qt.WA_StyledBackground, True)
-
-        self.apply_theme()
-
     def apply_theme(self):
-        colors = theme.get_theme()
+        self.update()
 
-        bg = colors["BG"]
-
-        self.setStyleSheet(f"""
-            QWidget {{
-                background-color: {bg};
-            }}
-        """)
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(theme.get_theme()["BG"]))
+        painter.end()

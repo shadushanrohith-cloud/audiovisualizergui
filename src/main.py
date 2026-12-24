@@ -1,37 +1,18 @@
-import sys
 import os
+import sys
 
-from PySide6.QtCore import (
-    Qt, QRect, QSize, QPointF, QRectF
-)
-from PySide6.QtGui import (
-    QFont,
-    QPixmap,
-    QPainter,
-    QColor,
-    QLinearGradient,
-    QIcon,
-    QPen,
-)
+import settings
+import theme
+import subscription
+from ui_scaling import RuntimeScaler
+
+from PySide6.QtCore import Qt, QSize, QPointF, QRectF
+from PySide6.QtGui import QFont, QPixmap, QPainter, QColor, QIcon, QPen
 from PySide6.QtWidgets import (
-    QApplication,
-    QMainWindow,
-    QWidget,
-    QVBoxLayout,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QFrame,
-    QMenu,
-    QMessageBox,
-    QSizePolicy,
-    QStackedWidget,
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
+    QPushButton, QFrame, QMenu, QMessageBox, QSizePolicy, QStackedWidget,
     QLineEdit
 )
-
-# ============================================================
-# IMPORT PAGES
-# ============================================================
 
 from visuals import VisualsPage
 from tracks import TracksPage
@@ -39,172 +20,61 @@ from live import LivePage
 from output import OutputPage
 from about_us import AboutPage
 from login import LoginPanel
-import subscription
 import supabase_auth
+from settings import SettingsPanel
+from background import BackgroundWidget
 
-# ============================================================
-# FEATURE CARD
-# ============================================================
+def is_light():
+    return settings.get("appearance.theme", "Dark") == "Light"
+
 
 class FeatureCard(QFrame):
 
     def __init__(self, title, desc, parent=None):
-
         super().__init__(parent)
-
-        self.setStyleSheet("""
-            QFrame {
-                background-color: #141414;
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 16px;
-            }
-
-            QFrame:hover {
-                border: 1px solid #d3d3d3;
-                background-color: #1b1b1b;
-            }
-        """)
-
+        self.title_label = QLabel(title)
+        self.desc_label = QLabel(desc)
+        self.learn_more_label = QLabel("Learn more")
         self.setMinimumSize(220, 150)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(6)
-
-        # Title
-        title_label = QLabel(title)
-        title_label.setFont(QFont("Segoe UI", 11, QFont.Bold))
-        title_label.setStyleSheet("""
-            color: #ffffff;
-            border: none;
-            background: transparent;
-        """)
-
-        # Description
-        desc_label = QLabel(desc)
-        desc_label.setFont(QFont("Segoe UI", 9))
-        desc_label.setWordWrap(True)
-        desc_label.setStyleSheet("""
-            color: #aaaaaa;
-            border: none;
-            background: transparent;
-        """)
-
-        # Learn more
-        learn_more_label = QLabel("Learn more")
-        learn_more_label.setFont(QFont("Segoe UI", 9))
-        learn_more_label.setStyleSheet("""
-            color: #aaaaaa;
-            border: none;
-            background: transparent;
-        """)
-
-        layout.addWidget(title_label)
-        layout.addWidget(desc_label)
+        layout.addWidget(self.title_label)
+        layout.addWidget(self.desc_label)
         layout.addStretch()
-        layout.addWidget(learn_more_label)
+        layout.addWidget(self.learn_more_label)
+        self.apply_theme()
 
+    def apply_theme(self):
+        c = theme.get_theme()
+        light = is_light()
+        panel = "#e5e5e5" if light else c["PANEL"]
+        hover = "#eeeeee" if light else "#1b1b1b"
 
-# ============================================================
-# BACKGROUND
-# ============================================================
+        self.setStyleSheet(f"""
+            QFrame {{ background-color: {panel};
+                border: 1px solid {c["BORDER"]}; border-radius: 16px; }}
+            QFrame:hover {{ border: 1px solid {c["ACCENT"]};
+                background-color: {hover}; }}
+        """)
+        self.title_label.setFont(QFont("Segoe UI", theme.fs(11), QFont.Bold))
+        self.desc_label.setFont(QFont("Segoe UI", theme.fs(9)))
+        self.learn_more_label.setFont(QFont("Segoe UI", theme.fs(9)))
 
-class BackgroundWidget(QWidget):
+        for label, color in (
+            (self.title_label, c["TEXT"]),
+            (self.desc_label, c["MUTED"]),
+            (self.learn_more_label, c["MUTED"]),
+        ):
+            label.setStyleSheet(
+                f"color: {color}; border: none; background: transparent;")
 
-    def __init__(self, image_path, image_ratio=0.45, image_top=90, parent=None):
-
-        super().__init__(parent)
-
-        self._pixmap = None
-        self._image_ratio = image_ratio
-        self._image_top = image_top   # pushes the photo down, clear of the header
-        self.show_image = True        # photo only on some pages
-
-        if image_path and os.path.exists(image_path):
-            pm = QPixmap(image_path)
-            if not pm.isNull():
-                self._pixmap = pm
-
-    def paintEvent(self, event):
-
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.SmoothPixmapTransform)
-
-        # Black background
-        painter.fillRect(self.rect(), QColor("#000000"))
-
-        # Right-side image
-        if self._pixmap is not None and self.show_image:
-
-            split_x = int(self.width() * self._image_ratio)
-
-            top = self._image_top
-
-            image_rect = QRect(
-                split_x,
-                top,
-                self.width() - split_x,
-                self.height() - top
-            )
-
-            if image_rect.width() > 0 and image_rect.height() > 0:
-
-                scaled = self._pixmap.scaled(
-                    image_rect.size(),
-                    Qt.KeepAspectRatioByExpanding,
-                    Qt.SmoothTransformation
-                )
-
-                src_x = max(0, (scaled.width() - image_rect.width()) // 2)
-                src_y = max(0, (scaled.height() - image_rect.height()) // 2)
-
-                painter.drawPixmap(
-                    image_rect,
-                    scaled,
-                    QRect(src_x, src_y, image_rect.width(), image_rect.height())
-                )
-
-                # Black fade
-                feather_w = min(180, image_rect.width() // 3)
-
-                if feather_w > 0:
-
-                    gradient = QLinearGradient(split_x, 0, split_x + feather_w, 0)
-                    gradient.setColorAt(0.0, QColor(0, 0, 0, 255))
-                    gradient.setColorAt(1.0, QColor(0, 0, 0, 0))
-
-                    painter.fillRect(
-                        QRect(split_x, top, feather_w, image_rect.height()),
-                        gradient
-                    )
-
-                # Soft black fade along the top edge of the photo
-                top_fade = min(60, image_rect.height() // 4)
-
-                if top_fade > 0:
-
-                    vgrad = QLinearGradient(0, top, 0, top + top_fade)
-                    vgrad.setColorAt(0.0, QColor(0, 0, 0, 255))
-                    vgrad.setColorAt(1.0, QColor(0, 0, 0, 0))
-
-                    painter.fillRect(
-                        QRect(split_x, top, image_rect.width(), top_fade),
-                        vgrad
-                    )
-
-        super().paintEvent(event)
-
-
-# ============================================================
-# ICONS (drawn in code, no image files needed)
-# ============================================================
 
 def make_icon(kind, color="#ffffff"):
-
     pm = QPixmap(48, 48)
     pm.fill(Qt.transparent)
-
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
     p.scale(2, 2)
@@ -230,20 +100,16 @@ def make_icon(kind, color="#ffffff"):
         if kind == "signup":
             line(19, 7, 19, 13)
             line(16, 10, 22, 10)
-    else:  # logout
-        line(4, 4, 11, 4)
-        line(4, 4, 4, 20)
-        line(4, 20, 11, 20)
-        line(10, 12, 21, 12)
-        line(17, 8, 21, 12)
-        line(17, 16, 21, 12)
+    else:
+        for points in ((4, 4, 11, 4), (4, 4, 4, 20), (4, 20, 11, 20),
+                       (10, 12, 21, 12), (17, 8, 21, 12), (17, 16, 21, 12)):
+            line(*points)
 
     p.end()
     return QIcon(pm)
 
 
 def set_icon_button(button, kind, tooltip):
-
     button.setText("")
     button.setIcon(make_icon(kind, "#555555"))
     button.setIconSize(QSize(18, 18))
@@ -252,14 +118,11 @@ def set_icon_button(button, kind, tooltip):
     button.setToolTip(tooltip)
     button.setAccessibleName(tooltip)
     button.setStyleSheet("""
-        QPushButton { background: #ffffff; border: 1px solid #d3d3d3; border-radius: 8px; }
+        QPushButton { background: #ffffff; border: 1px solid #d3d3d3;
+            border-radius: 8px; }
         QPushButton:hover, QPushButton:focus { background: #d3d3d3; }
     """)
 
-
-# ============================================================
-# NAVIGATION TAB  (squared, charcoal fill, hairline border)
-# ============================================================
 
 class NavTab(QPushButton):
 
@@ -267,420 +130,301 @@ class NavTab(QPushButton):
         super().__init__(text)
         self.setCheckable(True)
         self.setAttribute(Qt.WA_Hover)
-        self.setFixedSize(114, 34)
+        self.setMinimumSize(58, 34)
+        self.setMaximumSize(114, 34)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self.apply_theme()
+
+    def apply_theme(self):
+        if is_light():
+            self.active_bg = QColor("#e5e5e5")
+            self.active_border = QColor("#cccccc")
+            self.active_text = QColor("#171717")
+            self.normal_text = QColor("#666666")
+        else:
+            self.active_bg = QColor("#1b1b1b")
+            self.active_border = QColor(255, 255, 255, 40)
+            self.active_text = QColor("#e6e6e6")
+            self.normal_text = QColor("#8f8f8f")
+        self.update()
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        active = self.isChecked()
-        hover = self.underMouse() or self.hasFocus()
-        lit = active or hover
+        lit = self.isChecked() or self.underMouse() or self.hasFocus()
 
         if lit:
-            # Same look for selected and hover: charcoal fill, hairline border
             box = QRectF(0.5, (self.height() - 26) / 2, self.width() - 1, 26)
-            p.setBrush(QColor("#1b1b1b"))
-            p.setPen(QPen(QColor(255, 255, 255, 40), 1))
-            p.drawRoundedRect(box, 8, 8)   # small radius = squared look
+            p.setBrush(self.active_bg)
+            p.setPen(QPen(self.active_border, 1))
+            p.drawRoundedRect(box, 8, 8)
 
-        font = QFont("Segoe UI", 9, QFont.Normal)
-        font.setLetterSpacing(QFont.AbsoluteSpacing, 1.0)   # space between letters
+        font = QFont("Segoe UI", theme.fs(9), QFont.Normal)
+        font.setLetterSpacing(QFont.AbsoluteSpacing, 1.0)
         p.setFont(font)
-        p.setPen(QColor("#e6e6e6" if lit else "#8f8f8f"))
+        p.setPen(self.active_text if lit else self.normal_text)
         p.drawText(self.rect(), Qt.AlignCenter, self.text())
 
-
-# ============================================================
-# VOXY MAIN WINDOW
-# ============================================================
 
 class VoxyWindow(QMainWindow):
 
     def __init__(self):
-
         super().__init__()
-
         self.setWindowTitle("VOXY — Every Beat Has a Visual")
         self.setMinimumSize(1024, 640)
 
-        # ====================================================
-        # BACKGROUND
-        # ====================================================
+        assets = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "..", "assets")
+        self.bg_widget = BackgroundWidget(
+            os.path.join(assets, "images.jpg"),
+            light_image_path=os.path.join(assets, "images_light.png"),
+            parent=self)
+        self.setCentralWidget(self.bg_widget)
 
-        # Path is relative to this file, so it works on any computer
-        img_path = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "..", "assets", "images.jpg"
-        )
-
-        if not os.path.exists(img_path):
-            print("Background image not found:", img_path)
-
-        bg_widget = BackgroundWidget(img_path, parent=self)
-        self.bg_widget = bg_widget
-        self.setCentralWidget(bg_widget)
-
-        main_layout = QVBoxLayout(bg_widget)
+        main_layout = QVBoxLayout(self.bg_widget)
         main_layout.setContentsMargins(40, 24, 40, 30)
 
-        # ====================================================
-        # NAVIGATION
-        # ====================================================
-
-        header_layout = QHBoxLayout()
-        header_layout.setSpacing(2)
-
-        # ----------------------------------------------------
-        # LOGO
-        # ----------------------------------------------------
-
-        logo = QLabel("VOXY")
-        logo.setFont(QFont("Segoe UI", 16, QFont.Bold))
-        logo.setStyleSheet("""
-            color: #ffffff;
-            letter-spacing: 2px;
-            background: transparent;
-        """)
-
-        header_layout.addWidget(logo)
-        header_layout.addStretch()
-
-        # ----------------------------------------------------
-        # NAVIGATION BUTTONS
-        # ----------------------------------------------------
+        # Header
+        header = QHBoxLayout()
+        header.setSpacing(2)
+        self.logo = QLabel("VOXY")
+        header.addWidget(self.logo)
 
         self.nav_buttons = []
-
-        nav_data = [
-            ("Home", 0),
-            ("Visuals", 1),
-            ("Tracks", 2),
-            ("Live", 3),
-            ("Output", 4),
-            ("About Us", 5)
-        ]
-
-        for label, index in nav_data:
-
-            button = NavTab(label)
+        names = ["Home", "Visuals", "Tracks", "Live", "Output", "About Us"]
+        for index, name in enumerate(names):
+            button = NavTab(name)
+            button.setFocusPolicy(Qt.NoFocus)
             button.setCursor(Qt.PointingHandCursor)
-
-            # Switch page
             button.clicked.connect(
-                lambda checked=False, i=index: self.switch_page(i)
-            )
-
-            header_layout.addWidget(button)
-            header_layout.addSpacing(4)
+                lambda checked=False, i=index: self.switch_page(i))
+            header.addWidget(button)
+            header.addSpacing(4)
             self.nav_buttons.append(button)
-
-        header_layout.addStretch()
-
-        # ----------------------------------------------------
-        # SEARCH
-        # ----------------------------------------------------
 
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Search...")
-        self.search_box.setFixedSize(260, 30)
+        self.search_box.setMinimumSize(90, 30)
+        self.search_box.setMaximumSize(260, 30)
+        self.search_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.search_box.setTextMargins(0, 0, 32, 0)
-        self.search_box.setStyleSheet("""
-            QLineEdit {
-                background: #d3d3d3;
-                color: #222222;
-                border: none;
-                border-radius: 8px;
-                padding-left: 12px;
-                font-size: 13px;
-                placeholder-text-color: #555555;
-            }
-        """)
 
-        search_btn = QPushButton(self.search_box)
-        search_btn.setGeometry(260 - 30, 3, 24, 24)
-        search_btn.setIcon(make_icon("search", "#555555"))
-        search_btn.setIconSize(QSize(16, 16))
-        search_btn.setCursor(Qt.PointingHandCursor)
-        search_btn.setToolTip("Search")
-        search_btn.setAccessibleName("Search")
-        search_btn.setStyleSheet("""
+        self.search_btn = QPushButton(self.search_box)
+        self.search_btn.setGeometry(230, 3, 24, 24)
+        self.search_btn.setIconSize(QSize(16, 16))
+        self.search_btn.setCursor(Qt.PointingHandCursor)
+        self.search_btn.setToolTip("Search")
+        self.search_btn.setAccessibleName("Search")
+        header.addWidget(self.search_box, 1)
+        header.addSpacing(8)
+
+        self.settings_btn = QPushButton("Settings")
+        set_icon_button(self.settings_btn, "settings", "Settings")
+        header.addWidget(self.settings_btn)
+        header.addSpacing(10)
+
+        self.current_user = None
+        self.user_label = QLabel()
+        self.user_label.setContentsMargins(0, 0, 8, 0)
+        self.login_btn = QPushButton("Log In")
+        self.logout_btn = QPushButton("Log Out")
+        set_icon_button(self.login_btn, "login", "Log in")
+        set_icon_button(self.logout_btn, "logout", "Log out")
+        self.logout_btn.setIcon(QIcon())
+        self.logout_btn.setToolTip("Account")
+        self.logout_btn.setAccessibleName("Account")
+        self.user_label.hide()
+        self.logout_btn.hide()
+        header.addWidget(self.user_label)
+        header.addWidget(self.login_btn)
+        header.addWidget(self.logout_btn)
+        header.addSpacing(10)
+        main_layout.addLayout(header)
+
+        # Pages
+        self.pages = QStackedWidget()
+        self.home_page = self.create_home_page()
+        self.visuals_page = VisualsPage()
+        self.tracks_page = TracksPage()
+        self.tracks_page.can_upload = self.require_login
+        self.tracks_page.uploads_left = (
+            lambda: subscription.remaining(self.current_user))
+        self.tracks_page.count_upload = (
+            lambda: subscription.add_upload(self.current_user))
+        self.tracks_page.limit_reached = self.limit_reached
+        self.live_page = LivePage()
+        self.output_page = OutputPage()
+        self.about_page = AboutPage()
+        for page in (self.home_page, self.visuals_page, self.tracks_page,
+                     self.live_page, self.output_page, self.about_page):
+            self.pages.addWidget(page)
+        main_layout.addWidget(self.pages, 1)
+
+        # Panels
+        self.login_panel = LoginPanel(self.bg_widget)
+        self.login_panel.logged_in.connect(self.set_user)
+        self.settings_panel = SettingsPanel(self.bg_widget)
+        self.settings_panel.settings_saved.connect(self.on_settings_saved)
+        self.settings_panel.resize_panel()
+
+        self.login_btn.clicked.connect(
+            lambda: self.login_panel.open_panel(signup=False))
+        self.logout_btn.clicked.connect(self.show_account_menu)
+        self.settings_btn.clicked.connect(self.show_settings)
+
+        self.apply_theme()
+        self.runtime_scaler = RuntimeScaler(self)
+        self.runtime_scaler.apply(settings.get_scale())
+        self.switch_page(0)
+
+    def apply_theme(self):
+        c = theme.get_theme()
+        bg, text, muted = c["BG"], c["TEXT"], c["MUTED"]
+        border, accent = c["BORDER"], c["ACCENT"]
+        light = is_light()
+
+        self.bg_widget.apply_theme()
+        if hasattr(self, "login_panel"):
+            self.login_panel.apply_theme()
+
+        self.logo.setFont(QFont("Segoe UI", theme.fs(16), QFont.Bold))
+        self.logo.setStyleSheet(
+            f"color: {text}; letter-spacing: 2px; background: transparent; "
+            f"font-size: {theme.fs(16)}px; font-weight: bold;")
+
+        for button in self.nav_buttons:
+            button.apply_theme()
+
+        self.search_box.setStyleSheet(f"""
+            QLineEdit {{ background-color: {"#ffffff" if light else "#d3d3d3"};
+                color: #222222; border: 1px solid {border}; border-radius: 8px;
+                padding-left: 12px; font-size: {theme.fs(13)}px; }}
+            QLineEdit:focus {{ border: 1px solid {accent}; }}
+        """)
+        self.search_btn.setIcon(make_icon("search", "#555555"))
+        self.search_btn.setStyleSheet("""
             QPushButton { background: transparent; border: none; border-radius: 6px; }
             QPushButton:hover { background: rgba(0, 0, 0, 0.08); }
         """)
 
-        header_layout.addWidget(self.search_box)
-        header_layout.addSpacing(8)
-
-        # ----------------------------------------------------
-        # SETTINGS
-        # ----------------------------------------------------
-
-        settings_btn = QPushButton("Settings")
-        settings_btn.setCursor(Qt.PointingHandCursor)
-        settings_btn.setStyleSheet("""
-            QPushButton {
-                color: #ffffff;
-                border: none;
-                background: transparent;
-                font-size: 12px;
-                padding: 0 8px;
-            }
-
-            QPushButton:hover {
-                color: #cccccc;
-            }
+        self.settings_btn.setIcon(
+            make_icon("settings", "#555555" if light else "#eeeeee"))
+        self.settings_btn.setStyleSheet(f"""
+            QPushButton {{ background: {"#ffffff" if light else "#252525"};
+                border: 1px solid {border}; border-radius: 8px; }}
+            QPushButton:hover, QPushButton:focus {{ background: {accent}; }}
         """)
-
-        header_layout.addWidget(settings_btn)
-        header_layout.addSpacing(10)
-
-        # ----------------------------------------------------
-        # ACCOUNT
-        # ----------------------------------------------------
-
-        self.current_user = None
-        self.user_label = QLabel()
-        self.login_btn = QPushButton("Log In")
-        self.logout_btn = QPushButton("Log Out")
 
         self.user_label.setStyleSheet(
-            "color: #aaaaaa; background: transparent; font-size: 12px;"
-        )
-        self.user_label.setContentsMargins(0, 0, 8, 0)   # gap after the name
-        header_layout.addWidget(self.user_label)
+            f"color: {muted}; background: transparent; font-size: {theme.fs(12)}px;")
 
-        for button in (self.login_btn, self.logout_btn):
-            button.setCursor(Qt.PointingHandCursor)
-            button.setStyleSheet(settings_btn.styleSheet())
-            header_layout.addWidget(button)
-
-        for button, kind, tip in (
-            (settings_btn, "settings", "Settings"),
-            (self.login_btn, "login", "Log in"),
-            (self.logout_btn, "logout", "Log out"),
-        ):
-            set_icon_button(button, kind, tip)
-
-        # The login button is green with a white icon
         self.login_btn.setIcon(make_icon("login", "#ffffff"))
-        self.login_btn.setStyleSheet("""
-            QPushButton { background: #0f7a45; border: 1px solid #0f7a45; border-radius: 8px; }
-            QPushButton:hover, QPushButton:focus { background: #13975a; border-color: #13975a; }
+        green = """
+            QPushButton:hover, QPushButton:focus {
+                background: #13975a; border-color: #13975a; }
+        """
+        self.login_btn.setStyleSheet(f"""
+            QPushButton {{ background: #0f7a45; border: 1px solid #0f7a45;
+                border-radius: 8px; font-size: {theme.fs(12)}px; }}
+        """ + green)
+        self.logout_btn.setStyleSheet(f"""
+            QPushButton {{ background: #0f7a45; color: #ffffff;
+                border: 1px solid #0f7a45; border-radius: 8px;
+                font-size: {theme.fs(13)}px; font-weight: bold; padding: 0; }}
+        """ + green)
+
+        self.home_page.setStyleSheet("QWidget { background: transparent; }")
+        for label, size, color, weight in (
+            (self.greeting, 16, muted, QFont.Normal),
+            (self.heading, 52, text, QFont.Bold),
+            (self.description, 13, muted, QFont.Normal),
+        ):
+            label.setFont(QFont("Segoe UI", theme.fs(size), weight))
+            label.setStyleSheet(f"color: {color}; background: transparent;")
+
+        self.btn_preorder.setStyleSheet(f"""
+            QPushButton {{ background: {accent}; border: none; border-radius: 8px;
+                color: {bg}; padding: 10px 22px; min-height: 20px;
+                font-weight: bold; font-size: {theme.fs(12)}px; }}
+            QPushButton:hover {{ background: {text}; color: {bg}; }}
+        """)
+        self.btn_demo.setStyleSheet(f"""
+            QPushButton {{ background: {"#ffffff" if light else "#141414"};
+                border: 1px solid {border}; border-radius: 8px; color: {text};
+                padding: 10px 22px; min-height: 20px;
+                font-size: {theme.fs(12)}px; }}
+            QPushButton:hover {{ background: {"#eeeeee" if light else "#1b1b1b"};
+                border-color: {accent}; }}
         """)
 
-        # The account button shows the user's initial instead of an icon.
-        self.logout_btn.setIcon(QIcon())
-        self.logout_btn.setToolTip("Account")
-        self.logout_btn.setAccessibleName("Account")
-        self.logout_btn.setStyleSheet("""
-            QPushButton { background: #0f7a45; color: #ffffff;
-                          border: 1px solid #0f7a45; border-radius: 8px;
-                          font-size: 13px; font-weight: bold; padding: 0; }
-            QPushButton:hover, QPushButton:focus { background: #13975a; border-color: #13975a; }
-        """)
-
-        self.user_label.hide()
-        self.logout_btn.hide()
-
-        self.login_btn.clicked.connect(
-            lambda: self.login_panel.open_panel(signup=False)
-        )
-        self.logout_btn.clicked.connect(self.show_account_menu)
-
-        header_layout.addSpacing(10)
-
-        # Add navigation
-        main_layout.addLayout(header_layout)
-
-        # ====================================================
-        # PAGE STACK
-        # ====================================================
-
-        self.pages = QStackedWidget()
-
-        home_page = self.create_home_page()
-
-        visuals_page = VisualsPage()
-        tracks_page = TracksPage()
-        tracks_page.can_upload = self.require_login
-        tracks_page.uploads_left = lambda: subscription.remaining(self.current_user)
-        tracks_page.count_upload = lambda: subscription.add_upload(self.current_user)
-        tracks_page.limit_reached = self.limit_reached
-        live_page = LivePage()
-        output_page = OutputPage()
-        about_page = AboutPage()
-
-        self.pages.addWidget(home_page)
-        self.pages.addWidget(visuals_page)
-        self.pages.addWidget(tracks_page)
-        self.pages.addWidget(live_page)
-        self.pages.addWidget(output_page)
-        self.pages.addWidget(about_page)
-
-        main_layout.addWidget(self.pages, 1)
-
-        # Start on Home
-        self.switch_page(0)
-
-        # Sliding login column (created last so it sits on top)
-        self.login_panel = LoginPanel(bg_widget)
-        self.login_panel.logged_in.connect(self.set_user)
-
-    # ========================================================
-    # CREATE HOME PAGE
-    # ========================================================
+        for card in self.feature_cards:
+            card.apply_theme()
 
     def create_home_page(self):
-
-        home_page = QWidget()
-        home_page.setStyleSheet("""
-            QWidget {
-                background: transparent;
-            }
-        """)
-
-        home_layout = QVBoxLayout(home_page)
+        home = QWidget()
+        home.setStyleSheet("QWidget { background: transparent; }")
+        home_layout = QVBoxLayout(home)
         home_layout.setContentsMargins(0, 16, 0, 0)
 
-        # ====================================================
-        # HERO
-        # ====================================================
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 20)
+        hero = QWidget()
+        hero.setMaximumWidth(1100)
+        box = QVBoxLayout(hero)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(16)
 
-        body_layout = QHBoxLayout()
-        body_layout.setContentsMargins(0, 0, 0, 20)
-
-        hero_panel = QWidget()
-        hero_panel.setMaximumWidth(1100)
-
-        hero_vbox = QVBoxLayout(hero_panel)
-        hero_vbox.setContentsMargins(0, 0, 0, 0)
-        hero_vbox.setSpacing(16)
-
-        # Subtitle
-        subtitle = QLabel("Welcome, we're glad you're here.")
-        subtitle.setFont(QFont("Segoe UI", 16))
-        subtitle.setStyleSheet("color: #dddddd; background: transparent;")
-        subtitle.setTextFormat(Qt.PlainText)
-        self.greeting = subtitle
-
-        # Heading
-        heading = QLabel("Every Beat Has a Visual.")
-        heading.setFont(QFont("Segoe UI", 52, QFont.Bold))
-        heading.setStyleSheet("""
-            color: #ffffff;
-            background: transparent;
-        """)
-
-        # Description
-        description = QLabel(
+        self.greeting = QLabel("Welcome, we're glad you're here.")
+        self.greeting.setTextFormat(Qt.PlainText)
+        self.heading = QLabel("Every Beat Has a Visual.")
+        self.description = QLabel(
             "VOXY uses AI to transform your music into dynamic visuals "
-            "that respond to every beat, intensity and movement."
-        )
-        description.setFont(QFont("Segoe UI", 13))
-        description.setStyleSheet("""
-            color: #cccccc;
-            background: transparent;
-        """)
+            "that respond to every beat, intensity and movement.")
+        self.description.setWordWrap(True)
 
-        # ====================================================
-        # BUTTONS
-        # ====================================================
+        buttons = QHBoxLayout()
+        buttons.setSpacing(12)
+        self.btn_preorder = QPushButton("Pre-Order Now")
+        self.btn_preorder.setCursor(Qt.PointingHandCursor)
+        self.btn_preorder.clicked.connect(lambda: self.show_plans())
+        self.btn_demo = QPushButton("Try the Demo")
+        self.btn_demo.setCursor(Qt.PointingHandCursor)
+        buttons.addWidget(self.btn_preorder)
+        buttons.addWidget(self.btn_demo)
+        buttons.addStretch()
 
-        btn_layout = QHBoxLayout()
-        btn_layout.setSpacing(12)
+        box.addStretch()
+        box.addWidget(self.greeting)
+        box.addWidget(self.heading)
+        box.addWidget(self.description)
+        box.addSpacing(10)
+        box.addLayout(buttons)
+        box.addStretch()
+        body.addWidget(hero)
+        body.addStretch(1)
+        home_layout.addLayout(body, 1)
 
-        # Pre-order (the one main action: light gray fill)
-        btn_preorder = QPushButton("Pre-Order Now")
-        btn_preorder.setCursor(Qt.PointingHandCursor)
-        btn_preorder.setStyleSheet("""
-            QPushButton {
-                background: #d3d3d3;
-                border: none;
-                border-radius: 8px;
-                color: #111111;
-                padding: 10px 22px;
-                min-height: 20px;
-                font-weight: bold;
-            }
-
-            QPushButton:hover {
-                background: #ffffff;
-            }
-        """)
-
-        # Demo (normal button: charcoal fill, hairline border)
-        btn_demo = QPushButton("Try the Demo")
-        btn_demo.setCursor(Qt.PointingHandCursor)
-        btn_demo.setStyleSheet("""
-            QPushButton {
-                background: #141414;
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 8px;
-                color: #ffffff;
-                padding: 10px 22px;
-                min-height: 20px;
-            }
-
-            QPushButton:hover {
-                background: #1b1b1b;
-                border-color: #d3d3d3;
-            }
-        """)
-
-        btn_preorder.clicked.connect(lambda: self.show_plans())
-        btn_layout.addWidget(btn_preorder)
-        btn_layout.addWidget(btn_demo)
-        btn_layout.addStretch()
-
-        # Add hero content
-        hero_vbox.addStretch()
-        hero_vbox.addWidget(subtitle)
-        hero_vbox.addWidget(heading)
-        hero_vbox.addWidget(description)
-        hero_vbox.addSpacing(10)
-        hero_vbox.addLayout(btn_layout)
-        hero_vbox.addStretch()
-
-        body_layout.addWidget(hero_panel)
-        body_layout.addStretch(1)
-
-        home_layout.addLayout(body_layout, 1)
-
-        # ====================================================
-        # FEATURE CARDS
-        # ====================================================
-
-        cards_layout = QHBoxLayout()
-        cards_layout.setSpacing(16)
-
-        cards_data = [
+        cards = QHBoxLayout()
+        cards.setSpacing(16)
+        self.feature_cards = []
+        for title, desc in (
             ("AI Visual Generation", "Generates unique visuals from your music."),
             ("Track Database", "Organize, manage and play your tracks."),
             ("Live Detection", "Detects the current track in real time."),
-            ("LED Integration", "Seamless output for stage walls and LED screens.")
-        ]
-
-        for title, desc in cards_data:
-            cards_layout.addWidget(FeatureCard(title, desc))
-
-        home_layout.addLayout(cards_layout)
-
-        return home_page
-
-    # ========================================================
-    # LOGIN STATE
-    # ========================================================
+            ("LED Integration", "Seamless output for stage walls and LED screens."),
+        ):
+            card = FeatureCard(title, desc)
+            self.feature_cards.append(card)
+            cards.addWidget(card)
+        home_layout.addLayout(cards)
+        return home
 
     def set_user(self, name):
-
         self.current_user = name
         signed_in = name is not None
-
         self.greeting.setText(
             f"Welcome back, {name.split('@')[0]}. Good to see you."
-            if signed_in else "Welcome, we're glad you're here."
-        )
-
+            if signed_in else "Welcome, we're glad you're here.")
         self.logout_btn.setText(name[:1].upper() if signed_in else "")
         self.logout_btn.setVisible(signed_in)
         self.login_btn.setVisible(not signed_in)
@@ -694,67 +438,86 @@ class VoxyWindow(QMainWindow):
         self.switch_page(0)
 
     def show_plans(self, limit_reached=False):
-
         dialog = subscription.PlansDialog(self, limit_reached)
         dialog.exec()
-
         if dialog.choice == "free":
             self.switch_page(2)
 
     def limit_reached(self):
-
-        # Go straight to the upgrade window
         self.show_plans(limit_reached=True)
 
     def require_login(self):
-
         if self.current_user is None:
             self.login_panel.open_panel(signup=False)
             return False
-
         return True
 
-    def show_account_menu(self):
+    def show_settings(self):
+        if self.settings_panel.is_open:
+            self.settings_panel.close_panel()
+        else:
+            self.settings_panel.show_panel()
 
+    def update_background(self, index):
+        self.bg_widget.show_image = (
+            index in (0, 5)
+            and settings.get("appearance.show_background", True))
+        self.bg_widget.update()
+
+    def on_settings_saved(self):
+        self.update_background(self.pages.currentIndex())
+
+        # 1. Restore the old styles first
+        self.runtime_scaler.apply(1.0)
+
+        # 2. Then apply the new theme
+        for i in range(self.pages.count()):
+            page = self.pages.widget(i)
+            if hasattr(page, "apply_theme"):
+                page.apply_theme()
+        self.apply_theme()
+
+        # 3. Remember the new styles and scale again
+        self.runtime_scaler.rebuild_baseline()
+        self.runtime_scaler.apply(settings.get_scale())
+        self.settings_panel.resize_panel()
+
+    def show_account_menu(self):
+        c = theme.get_theme()
+        selected = "#e5e5e5" if is_light() else "#333333"
         menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu { background: #161616; color: #ffffff; border: 1px solid #333333; }
-            QMenu::item { padding: 8px 24px; }
-            QMenu::item:selected { background: #333333; }
+        menu.setStyleSheet(f"""
+            QMenu {{ background: {c["PANEL"]}; color: {c["TEXT"]};
+                border: 1px solid {c["BORDER"]}; font-size: {theme.fs(12)}px; }}
+            QMenu::item {{ padding: 8px 24px; }}
+            QMenu::item:selected {{ background: {selected}; }}
         """)
 
         menu.addAction("Log Out", self.logout_user)
 
         menu.exec(self.logout_btn.mapToGlobal(
-            self.logout_btn.rect().bottomLeft()
-        ))
-
-    # ========================================================
-    # SWITCH PAGE
-    # ========================================================
+            self.logout_btn.rect().bottomLeft()))
 
     def switch_page(self, index):
-
         self.pages.setCurrentIndex(index)
-
-        # The photo shows on Home (0) and About Us (5) only
-        self.bg_widget.show_image = index in (0, 5)
-        self.bg_widget.update()
-
-        # Update active navigation
+        self.update_background(index)
         for i, button in enumerate(self.nav_buttons):
             button.setChecked(i == index)
+            button.update()
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "settings_panel"):
+            self.settings_panel.resize_panel()
+        if hasattr(self, "search_btn"):
+            self.search_btn.setGeometry(
+                max(0, self.search_box.width() - 30), 3, 24, 24)
 
-# ============================================================
-# RUN VOXY
-# ============================================================
 
 if __name__ == "__main__":
-
+    # RuntimeScaler handles scaling; do not also set QT_SCALE_FACTOR.
     app = QApplication(sys.argv)
-
+    app.setApplicationName("VOXY")
     window = VoxyWindow()
     window.showMaximized()
-
     sys.exit(app.exec())

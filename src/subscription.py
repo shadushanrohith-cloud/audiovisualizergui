@@ -1,11 +1,20 @@
 
 """VOXY plans: 3 free uploads per user (counted on Supabase), then Pro."""
+
 import supabase_auth
+
 from PySide6.QtCore import Qt, QPoint, QRect, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
-    QButtonGroup, QDialog, QFrame, QHBoxLayout, QLabel,
-    QMessageBox, QPushButton, QRadioButton, QVBoxLayout
+    QButtonGroup,
+    QDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QRadioButton,
+    QVBoxLayout,
 )
 
 FREE_LIMIT = 3
@@ -17,8 +26,11 @@ FREE_LIMIT = 3
 
 def remaining(user):
     """Uploads left. Infinity for Pro, -1 if server is unavailable."""
+
     rows, error = supabase_auth.api(
-        "GET", "profiles?select=plan,uploads_used,uploads_limit&limit=1", user
+        "GET",
+        "profiles?select=plan,uploads_used,uploads_limit&limit=1",
+        user
     )
 
     if error:
@@ -42,13 +54,20 @@ def remaining(user):
 
 def add_upload(user):
     """Ask the server to count one upload (use_upload). Returns True if allowed."""
-    allowed, error = supabase_auth.api("POST", "rpc/use_upload", user, {})
+
+    allowed, error = supabase_auth.api(
+        "POST",
+        "rpc/use_upload",
+        user,
+        {}
+    )
 
     if error:
         if error == supabase_auth.OFFLINE:
             QMessageBox.warning(None, "No internet", supabase_auth.OFFLINE)
         else:
             print("Supabase:", error)
+
         return False
 
     return bool(allowed)
@@ -82,7 +101,8 @@ class _Box(QFrame):
         p.setBrush(QColor("#050505"))
         p.drawRoundedRect(
             QRectF(0.5, 0.5, self.width() - 1, self.height() - 1),
-            8, 8
+            8,
+            8
         )
 
 
@@ -91,6 +111,7 @@ class PlansDialog(QDialog):
 
     def __init__(self, parent, limit_reached=False):
         super().__init__(parent, Qt.Dialog | Qt.FramelessWindowHint)
+
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.choice = None
         self.plan = None

@@ -1,5 +1,6 @@
 
 """Register and log in with Supabase Auth (no extra packages needed)."""
+
 import json
 import os
 import urllib.error
@@ -18,10 +19,12 @@ def _env_paths():
 def _read_env():
     """Read KEY=value lines from the first .env file found."""
     values = {}
+
     path = os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
         ".env"
     )
+
     try:
         with open(path, "rb") as f:
             raw = f.read()
@@ -35,6 +38,7 @@ def _read_env():
 
     for line in text.splitlines():
         line = line.strip()
+
         if line and not line.startswith("#") and "=" in line:
             key, _, value = line.partition("=")
             values[key.strip()] = value.strip().strip('"').strip("'")
@@ -43,6 +47,7 @@ def _read_env():
 
 
 _env = _read_env()
+
 SUPABASE_URL = _env.get("SUPABASE_URL", "")
 SUPABASE_KEY = (
     _env.get("SUPABASE_PUBLISHABLE_KEY")
@@ -64,6 +69,7 @@ WRONG = "Wrong email/username or password."
 
 def _request(path, payload):
     """POST to Supabase. Returns (data, error)."""
+
     if not SUPABASE_URL or not SUPABASE_KEY:
         return None, (
             0,
@@ -77,7 +83,7 @@ def _request(path, payload):
         headers={
             "apikey": SUPABASE_KEY,
             "Content-Type": "application/json"
-        },
+        }
     )
 
     try:
@@ -87,10 +93,11 @@ def _request(path, payload):
     except urllib.error.HTTPError as error:
         try:
             body = json.load(error)
-        except ValueError:
+        except (ValueError, AttributeError):
             body = {}
 
         code = body.get("error_code") or body.get("code") or ""
+
         message = (
             body.get("msg")
             or body.get("message")
@@ -104,29 +111,33 @@ def _request(path, payload):
         return None, (0, "offline", OFFLINE)
 
 
-_sessions = {}  # name -> access and refresh tokens, kept only in memory
+_sessions = {}  # username/email -> access and refresh tokens
 
 
-def _key(name):
-    return (name or "").strip().lower()
+def _key(email):
+    return (email or "").strip().lower()
 
 
-def _remember(name, data):
+def _remember(email, data):
     if data and data.get("access_token"):
-        _sessions[_key(name)] = {
+        _sessions[_key(email)] = {
             "access": data["access_token"],
             "refresh": data.get("refresh_token"),
         }
 
 
-def sign_up(email, username, password):
-    """Register a new user."""
+# =========================================================
+# RESEND CONFIRMATION EMAIL
+# =========================================================
+
+def resend_confirmation(email):
+    """Resend the signup confirmation email."""
+
     data, err = _request(
-        "auth/v1/signup",
+        "auth/v1/resend",
         {
-            "email": email,
-            "password": password,
-            "data": {"username": username},
+            "type": "signup",
+            "email": email
         }
     )
 
@@ -139,12 +150,84 @@ def sign_up(email, username, password):
         if code in ("offline", "config"):
             return None, message
 
-        if status >= 500 or "Database error" in message:
-            return None, "That username is already taken. Try another one."
+        lower_message = message.lower()
+
+        if (
+            "already confirmed" in lower_message
+            or "already been confirmed" in lower_message
+        ):
+            return None, (
+                "This email is already confirmed. Please log in."
+            )
+
+        return None, (
+            message or "Could not resend confirmation email."
+        )
+
+    return data, None
+
+
+# =========================================================
+# SIGN UP
+# =========================================================
+
+def sign_up(email, username, password):
+    """Register a new user or resend confirmation for an existing account."""
+
+    email = _key(email)
+    username = _key(username)
+
+    data, err = _request(
+        "auth/v1/signup",
+        {
+            "email": email,
+            "password": password,
+            "data": {
+                "username": username
+            },
+        }
+    )
+
+    if err:
+        status, code, message = err
+
+        if code in FRIENDLY:
+            return None, FRIENDLY[code]
+
+        if code in ("offline", "config"):
+            return None, message
+
+        if "Database error" in message:
+            return None, (
+                "That username is already taken. Try another one."
+            )
 
         return None, message or "Could not create the account."
 
-    _remember(username, data)
+    identities = data.get("identities")
+
+    # -----------------------------------------------------
+    # EXISTING EMAIL ACCOUNT
+    # -----------------------------------------------------
+
+    if identities == []:
+
+        resend_data, resend_error = resend_confirmation(email)
+
+        if resend_error:
+            return None, resend_error
+
+        return None, (
+            "This email already has an account. "
+            "If it is not confirmed, a confirmation email "
+            "has been requested again. Otherwise, please log in."
+        )
+
+    # -----------------------------------------------------
+    # NEW ACCOUNT
+    # -----------------------------------------------------
+
+    _remember(email, data)
 
     return {
         "name": username,
@@ -152,8 +235,14 @@ def sign_up(email, username, password):
     }, None
 
 
+
+# =========================================================
+# SIGN IN
+# =========================================================
+
 def sign_in(identifier, password):
     """Login using email or username."""
+
     identifier = _key(identifier)
 
     if "@" in identifier:
@@ -187,24 +276,43 @@ def sign_in(identifier, password):
 
         return None, "Something went wrong. Please try again."
 
+    # A valid session is required for database and upload access.
+    if not data or not data.get("access_token"):
+        return None, (
+            "Login did not return a valid session. "
+            "Please try again."
+        )
+
     _remember(identifier, data)
 
+    # Find the account username using the authenticated session.
     name = identifier
 
-    rows, _ = api(
+    rows, profile_error = api(
         "GET",
         "profiles?select=username&limit=1",
         identifier
     )
 
-    if rows and rows[0].get("username"):
+    if (
+        rows
+        and isinstance(rows, list)
+        and rows[0].get("username")
+    ):
         name = rows[0]["username"]
 
+    # Move the session from email/identifier to username.
     if name != identifier:
-        _sessions[_key(name)] = _sessions.pop(_key(identifier))
+        session = _sessions.pop(_key(identifier), None)
+
+        if session:
+            _sessions[_key(name)] = session
 
     return {"name": name}, None
 
+# =========================================================
+# HTTP REQUEST
+# =========================================================
 
 def _http(method, url, token, payload=None):
     headers = {
@@ -225,8 +333,13 @@ def _http(method, url, token, payload=None):
     )
 
     with urllib.request.urlopen(request, timeout=10) as response:
-        return json.loads(response.read().decode() or "null")
+        text = response.read().decode() or "null"
+        return json.loads(text)
 
+
+# =========================================================
+# REFRESH SESSION
+# =========================================================
 
 def _refresh(name):
     session = _sessions.get(_key(name))
@@ -239,18 +352,25 @@ def _refresh(name):
             "POST",
             f"{SUPABASE_URL.rstrip('/')}/auth/v1/token?grant_type=refresh_token",
             None,
-            {"refresh_token": session["refresh"]}
+            {
+                "refresh_token": session["refresh"]
+            }
         )
 
-    except (OSError, ValueError):
+    except (urllib.error.HTTPError, OSError, ValueError):
         return False
 
     _remember(name, data)
     return True
 
 
+# =========================================================
+# SIGN OUT
+# =========================================================
+
 def sign_out(name):
     """Clear the user's local session and request Supabase logout."""
+
     session = _sessions.pop(_key(name), None)
 
     if not session:
@@ -269,8 +389,13 @@ def sign_out(name):
     return True
 
 
+# =========================================================
+# DATABASE API
+# =========================================================
+
 def api(method, path, name, payload=None):
     """Call the database as this logged-in user."""
+
     if not SUPABASE_URL or not SUPABASE_KEY:
         return None, "Missing .env settings."
 
@@ -294,7 +419,12 @@ def api(method, path, name, payload=None):
             if error.code == 401 and attempt == 1 and _refresh(name):
                 continue
 
-            return None, f"Error {error.code}"
+            try:
+                detail = json.load(error).get("message", "")
+            except (ValueError, AttributeError):
+                detail = ""
+
+            return None, f"Error {error.code} {detail}".strip()
 
         except (OSError, ValueError):
             return None, OFFLINE

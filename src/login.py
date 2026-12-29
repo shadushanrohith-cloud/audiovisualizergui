@@ -1,4 +1,7 @@
+
 """VOXY side login / register panel."""
+
+import re
 
 from PySide6.QtCore import (
     Qt,
@@ -157,13 +160,21 @@ class LoginPanel(QWidget):
 
         layout.addWidget(self.title)
 
-        # EMAIL
+        # EMAIL / LOGIN USERNAME
 
         self.username = QLineEdit(
             placeholderText="Email"
         )
 
         layout.addWidget(self.username)
+
+        # SIGNUP USERNAME
+
+        self.signup_username = QLineEdit(
+            placeholderText="Username"
+        )
+
+        layout.addWidget(self.signup_username)
 
         # PASSWORD
 
@@ -197,6 +208,7 @@ class LoginPanel(QWidget):
 
         for field in (
             self.username,
+            self.signup_username,
             self.password,
             self.confirm
         ):
@@ -460,9 +472,15 @@ class LoginPanel(QWidget):
             else "New to VOXY? Sign up"
         )
 
+        self.username.setPlaceholderText(
+            "Email" if signup else "Email or username"
+        )
+
+        self.signup_username.setVisible(signup)
         self.confirm.setVisible(signup)
 
         self.password.clear()
+        self.signup_username.clear()
         self.confirm.clear()
         self.message.clear()
 
@@ -551,6 +569,7 @@ class LoginPanel(QWidget):
 
             self.password.clear()
             self.confirm.clear()
+            self.signup_username.clear()
 
             self.panel.hide()
             self.dim.hide()
@@ -685,13 +704,14 @@ class LoginPanel(QWidget):
             event
         )
 
+
     # =====================================================
     # SUBMIT LOGIN / SIGNUP
     # =====================================================
 
     def submit(self):
 
-        email = (
+        identifier = (
             self.username.text()
             .strip()
             .lower()
@@ -699,21 +719,48 @@ class LoginPanel(QWidget):
 
         password = self.password.text()
 
-        if "@" not in email or not password:
+        if not identifier or not password:
 
             self.message.setText(
-                "Enter your email and password."
+                "Enter your email/username and password."
             )
 
             return
 
         if self.signup_mode:
 
+            email = identifier
+
+            username = (
+                self.signup_username.text()
+                .strip()
+                .lower()
+            )
+
+            if "@" not in email:
+
+                self.message.setText(
+                    "Enter a valid email address."
+                )
+
+                return
+
+            if not re.fullmatch(
+                r"[a-z0-9_]{3,20}",
+                username
+            ):
+
+                self.message.setText(
+                    "Username must be 3-20 characters. "
+                    "Use lowercase letters, numbers and underscore."
+                )
+
+                return
+
             if len(password) < 8:
 
                 self.message.setText(
-                    "Use at least 8 characters "
-                    "for the password."
+                    "Use at least 8 characters for the password."
                 )
 
                 return
@@ -728,40 +775,50 @@ class LoginPanel(QWidget):
 
             data, error = supabase_auth.sign_up(
                 email,
+                username,
                 password
             )
 
-        else:
+            if error:
 
-            data, error = supabase_auth.sign_in(
-                email,
-                password
-            )
-
-        if error:
-
-            self.message.setText(
-                str(error)
-            )
-
-            return
-
-        if not data or not data.get("access_token"):
+                self.message.setText(error)
+                return
 
             self.set_mode(False)
 
             self.message.setText(
-                "Check your email to confirm, "
-                "then log in."
+                "Check your email to confirm your account, then log in."
             )
 
             return
 
-        self.username.clear()
+        else:
 
-        self.logged_in.emit(email)
+            data, error = supabase_auth.sign_in(
+                identifier,
+                password
+            )
 
-        self.close_panel()
+            if error:
+
+                self.message.setText(error)
+                return
+
+            if data:
+
+                name = data.get("name") or identifier
+
+                self.username.clear()
+                self.signup_username.clear()
+
+                self.logged_in.emit(name)
+                self.close_panel()
+
+                return
+
+            self.message.setText(
+                "Login failed. Please try again."
+            )
 
     # =====================================================
     # CLEANUP

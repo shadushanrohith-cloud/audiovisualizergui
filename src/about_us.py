@@ -415,7 +415,6 @@ class AboutPage(QWidget):
 
                 QWidget#aboutPage {
                     background: transparent;
-                    
                 }
 
                 QScrollArea#aboutScroll {

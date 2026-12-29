@@ -20,9 +20,9 @@ from live import LivePage
 from output import OutputPage
 from about_us import AboutPage
 from login import LoginPanel
+import supabase_auth
 from settings import SettingsPanel
 from background import BackgroundWidget
-
 
 def is_light():
     return settings.get("appearance.theme", "Dark") == "Light"
@@ -429,14 +429,19 @@ class VoxyWindow(QMainWindow):
         self.logout_btn.setVisible(signed_in)
         self.login_btn.setVisible(not signed_in)
 
+    def logout_user(self):
+
+        if self.current_user:
+            supabase_auth.sign_out(self.current_user)
+
+        self.set_user(None)
+        self.switch_page(0)
+
     def show_plans(self, limit_reached=False):
         dialog = subscription.PlansDialog(self, limit_reached)
         dialog.exec()
         if dialog.choice == "free":
             self.switch_page(2)
-        elif dialog.choice == "pro" and self.require_login():
-            subscription.activate_pro(self.current_user)
-            QMessageBox.information(self, "VOXY Pro", "Pro demo is active.")
 
     def limit_reached(self):
         self.show_plans(limit_reached=True)
@@ -487,7 +492,9 @@ class VoxyWindow(QMainWindow):
             QMenu::item {{ padding: 8px 24px; }}
             QMenu::item:selected {{ background: {selected}; }}
         """)
-        menu.addAction("Log Out", lambda: self.set_user(None))
+
+        menu.addAction("Log Out", self.logout_user)
+
         menu.exec(self.logout_btn.mapToGlobal(
             self.logout_btn.rect().bottomLeft()))
 

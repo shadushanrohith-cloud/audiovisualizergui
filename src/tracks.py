@@ -1,3 +1,4 @@
+
 import os
 import shutil
 
@@ -23,17 +24,13 @@ AUDIO_FILTER = (
 
 
 def human_size(n):
-
     for unit in ("B", "KB", "MB", "GB"):
-
         if n < 1024 or unit == "GB":
-
             return (
                 f"{n:.0f} {unit}"
                 if unit == "B"
                 else f"{n:.1f} {unit}"
             )
-
         n /= 1024
 
 
@@ -44,29 +41,21 @@ class PipelineWorker(QThread):
     failed = Signal(str)
 
     def __init__(self, kwargs):
-
         super().__init__()
-
         self.kwargs = kwargs
 
     def run(self):
-
         try:
-
             try:
                 import pipeline
 
             except ModuleNotFoundError as e:
-
                 if e.name == "pipeline":
-
                     self.failed.emit(
                         "pipeline.py was not found next to main.py. "
                         "Add it to enable Generate."
                     )
-
                     return
-
                 raise
 
             result = pipeline.run_pipeline(
@@ -77,7 +66,6 @@ class PipelineWorker(QThread):
             self.done.emit(result)
 
         except Exception as e:
-
             self.failed.emit(
                 str(e) or e.__class__.__name__
             )
@@ -86,7 +74,6 @@ class PipelineWorker(QThread):
 class TracksPage(QWidget):
 
     def __init__(self):
-
         super().__init__()
 
         dbt.init()
@@ -105,7 +92,6 @@ class TracksPage(QWidget):
         # ==============================================
 
         left = QVBoxLayout()
-
         left.setSpacing(12)
 
         title = QLabel("Tracks")
@@ -114,7 +100,6 @@ class TracksPage(QWidget):
         hint = QLabel(
             "Upload your music. Every track is saved automatically."
         )
-
         hint.setObjectName("muted")
 
         left.addWidget(title)
@@ -124,16 +109,13 @@ class TracksPage(QWidget):
 
         self.upload_btn = QPushButton("Upload Tracks")
         self.upload_btn.setCursor(Qt.PointingHandCursor)
-
         self.upload_btn.clicked.connect(
             self.upload_tracks
         )
 
         self.remove_btn = QPushButton("Remove")
         self.remove_btn.setObjectName("ghost")
-
         self.remove_btn.setCursor(Qt.PointingHandCursor)
-
         self.remove_btn.clicked.connect(
             self.remove_track
         )
@@ -145,7 +127,6 @@ class TracksPage(QWidget):
         left.addLayout(buttons)
 
         self.track_list = QListWidget()
-
         self.track_list.currentItemChanged.connect(
             self.on_select
         )
@@ -159,7 +140,6 @@ class TracksPage(QWidget):
         # ==============================================
 
         panel = QFrame()
-
         panel.setObjectName("panel")
 
         form = QVBoxLayout(panel)
@@ -173,7 +153,6 @@ class TracksPage(QWidget):
         self.selected_label = QLabel(
             "Select a track to begin"
         )
-
         self.selected_label.setObjectName("muted")
         self.selected_label.setWordWrap(True)
 
@@ -185,35 +164,29 @@ class TracksPage(QWidget):
         form.addWidget(QLabel("Main theme"))
 
         self.theme_edit = QLineEdit()
-
         self.theme_edit.setPlaceholderText(
             "e.g. a neon city at night"
         )
-
         form.addWidget(self.theme_edit)
 
         form.addWidget(QLabel("Mood"))
 
         self.mood_box = QComboBox()
         self.mood_box.addItems(MOODS)
-
         form.addWidget(self.mood_box)
 
         form.addWidget(QLabel("Style"))
 
         self.style_box = QComboBox()
         self.style_box.addItems(STYLES)
-
         form.addWidget(self.style_box)
 
         form.addWidget(QLabel("Other details"))
 
         self.notes_edit = QTextEdit()
-
         self.notes_edit.setPlaceholderText(
             "Anything else about the video: colors, scenes, feeling..."
         )
-
         self.notes_edit.setFixedHeight(90)
 
         form.addWidget(self.notes_edit)
@@ -221,9 +194,7 @@ class TracksPage(QWidget):
         form.addSpacing(6)
 
         self.generate_btn = QPushButton("Generate")
-
         self.generate_btn.setCursor(Qt.PointingHandCursor)
-
         self.generate_btn.clicked.connect(
             self.generate
         )
@@ -231,7 +202,6 @@ class TracksPage(QWidget):
         form.addWidget(self.generate_btn)
 
         self.status = QLabel("")
-
         self.status.setObjectName("muted")
         self.status.setWordWrap(True)
 
@@ -239,14 +209,12 @@ class TracksPage(QWidget):
         form.addStretch()
 
         panel.setFixedWidth(360)
-
         root.addWidget(panel)
 
         self.worker = None
         self.job = None
 
         self.apply_theme()
-
         self.reload()
 
     # ==============================================
@@ -282,16 +250,12 @@ class TracksPage(QWidget):
 
         self.setStyleSheet(f"""
 
-            /* MAIN PAGE BACKGROUND */
-
             QWidget#tracksPage {{
                 background-color: {bg};
                 color: {text};
                 font-family: "Segoe UI";
                 font-size: {font_size}px;
             }}
-
-            /* LABELS */
 
             QLabel {{
                 background: transparent;
@@ -314,15 +278,11 @@ class TracksPage(QWidget):
                 color: {muted};
             }}
 
-            /* ANALYSE PANEL */
-
             QFrame#panel {{
                 background-color: {panel};
                 border: 1px solid {border};
                 border-radius: 16px;
             }}
-
-            /* TRACK LIST */
 
             QListWidget {{
                 background-color: {panel};
@@ -346,8 +306,6 @@ class TracksPage(QWidget):
                 background-color: {selected};
                 color: {text};
             }}
-
-            /* INPUTS */
 
             QLineEdit,
             QComboBox,
@@ -375,8 +333,6 @@ class TracksPage(QWidget):
                 selection-color: {text};
                 outline: 0;
             }}
-
-            /* BUTTONS */
 
             QPushButton {{
                 background-color: {accent};
@@ -440,7 +396,6 @@ class TracksPage(QWidget):
             self.track_list.addItem(item)
 
             if row["id"] == select_id:
-
                 self.track_list.setCurrentItem(item)
 
         self.on_select(
@@ -483,6 +438,7 @@ class TracksPage(QWidget):
 
     def upload_tracks(self):
 
+        # Uploading requires a login.
         check = getattr(self, "can_upload", None)
 
         if check and not check():
@@ -490,8 +446,13 @@ class TracksPage(QWidget):
 
         left = self.uploads_left()
 
-        if left <= 0:
+        # -1 means Supabase is unavailable.
+        # Do not show Plans when there is an internet problem.
+        if left < 0:
+            return
 
+        # Show Plans only when the actual upload limit is reached.
+        if left == 0:
             self.limit_reached()
             return
 
@@ -501,6 +462,9 @@ class TracksPage(QWidget):
             "",
             AUDIO_FILTER
         )
+
+        if not files:
+            return
 
         over_limit = len(files) > left
 
@@ -512,57 +476,85 @@ class TracksPage(QWidget):
 
         for src in files:
 
+            dest = None
+            track_id = None
+
             try:
 
                 name = os.path.basename(src)
-
-                dest = os.path.join(
-                    dbt.TRACKS_DIR,
-                    name
-                )
-
                 base, ext = os.path.splitext(name)
 
+                dest = os.path.join(dbt.TRACKS_DIR, name)
                 n = 1
 
                 while os.path.exists(dest):
-
                     dest = os.path.join(
                         dbt.TRACKS_DIR,
                         f"{base}_{n}{ext}"
                     )
-
                     n += 1
 
+                # Save the file and database record locally.
                 shutil.copy2(src, dest)
 
-                last_id = dbt.add_track(
-                    base,
-                    dest,
-                    os.path.getsize(dest)
+                track_id = dbt.add_track(
+                    base, dest, os.path.getsize(dest)
                 )
 
-                self.count_upload()
+                # Ask Supabase to approve and count this upload.
+                allowed = self.count_upload()
 
-            except OSError as e:
+                if not allowed:
+
+                    # Remove the local record and file if rejected.
+                    if track_id is not None:
+                        dbt.delete_track(track_id)
+
+                    if os.path.exists(dest):
+                        os.remove(dest)
+
+                    failed.append(
+                        f"{name}: Upload was not approved by the server."
+                    )
+                    break
+
+                last_id = track_id
+
+            except Exception as e:
+
+                # Clean up a partially saved upload.
+                if track_id is not None:
+                    try:
+                        dbt.delete_track(track_id)
+                    except Exception:
+                        pass
+
+                if dest and os.path.exists(dest):
+                    try:
+                        os.remove(dest)
+                    except OSError:
+                        pass
 
                 failed.append(
                     f"{os.path.basename(src)}: {e}"
                 )
 
-        if files:
+        if last_id is not None:
             self.reload(select_id=last_id)
 
         if failed:
-
             QMessageBox.warning(
                 self,
-                "Some files were not saved",
+                "Upload not completed",
                 "\n".join(failed)
             )
 
         if over_limit:
             self.limit_reached()
+
+    # ==============================================
+    # REMOVE
+    # ==============================================
 
     def remove_track(self):
 
@@ -614,7 +606,6 @@ class TracksPage(QWidget):
             return
 
         self.job = {
-
             "track_id": track_id,
             "title": title,
             "theme": main_theme,
@@ -633,7 +624,6 @@ class TracksPage(QWidget):
         self.status.setText("Starting...")
 
         self.worker = PipelineWorker({
-
             "audio_path": audio_path,
             "title": title,
             "theme": main_theme,
@@ -641,7 +631,6 @@ class TracksPage(QWidget):
             "style": self.job["style"],
             "notes": self.job["notes"],
             "out_dir": dbv.VISUALS_DIR,
-
         })
 
         self.worker.progress.connect(
@@ -669,7 +658,6 @@ class TracksPage(QWidget):
         j = self.job
 
         def get(key):
-
             return (
                 result.get(key)
                 if isinstance(result, dict)

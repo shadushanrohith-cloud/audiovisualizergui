@@ -148,10 +148,6 @@ class SettingsPanel(QWidget):
         self.title.setObjectName("title")
         header.addWidget(self.title)
         header.addStretch()
-        self.close_btn = QPushButton("✕")
-        self.close_btn.setFixedSize(34, 34)
-        self.close_btn.clicked.connect(self.close_panel)
-        header.addWidget(self.close_btn)
         layout.addLayout(header)
 
         self.scroll = QScrollArea()
@@ -166,11 +162,8 @@ class SettingsPanel(QWidget):
         layout.addWidget(self.scroll, 1)
 
         footer = QHBoxLayout()
-        self.reset_btn = QPushButton("Reset")
-        self.reset_btn.clicked.connect(self.reset_settings)
-        footer.addWidget(self.reset_btn)
         footer.addStretch()
-        self.save_btn = QPushButton("Save Changes")
+        self.save_btn = QPushButton("Set Defaults")
         self.save_btn.setObjectName("save")
         self.save_btn.clicked.connect(self.save_settings)
         footer.addWidget(self.save_btn)

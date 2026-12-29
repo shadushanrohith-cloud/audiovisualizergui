@@ -1,4 +1,3 @@
-
 import os
 import shutil
 
@@ -32,6 +31,10 @@ def human_size(n):
                 else f"{n:.1f} {unit}"
             )
         n /= 1024
+
+
+def settings_theme_is_light(colors):
+    return colors == theme.LIGHT
 
 
 class PipelineWorker(QThread):
@@ -73,17 +76,19 @@ class PipelineWorker(QThread):
 
 class TracksPage(QWidget):
 
-    def __init__(self):
+    def __init__(self, user_email=None):
         super().__init__()
 
         dbt.init()
         dbv.init()
 
+        # Current logged-in user
+        self.user_email = self.normalize_user(user_email)
+
         self.setObjectName("tracksPage")
         self.setAttribute(Qt.WA_StyledBackground, True)
 
         root = QHBoxLayout(self)
-
         root.setContentsMargins(0, 20, 0, 30)
         root.setSpacing(24)
 
@@ -109,16 +114,12 @@ class TracksPage(QWidget):
 
         self.upload_btn = QPushButton("Upload Tracks")
         self.upload_btn.setCursor(Qt.PointingHandCursor)
-        self.upload_btn.clicked.connect(
-            self.upload_tracks
-        )
+        self.upload_btn.clicked.connect(self.upload_tracks)
 
         self.remove_btn = QPushButton("Remove")
         self.remove_btn.setObjectName("ghost")
         self.remove_btn.setCursor(Qt.PointingHandCursor)
-        self.remove_btn.clicked.connect(
-            self.remove_track
-        )
+        self.remove_btn.clicked.connect(self.remove_track)
 
         buttons.addWidget(self.upload_btn)
         buttons.addWidget(self.remove_btn)
@@ -127,9 +128,7 @@ class TracksPage(QWidget):
         left.addLayout(buttons)
 
         self.track_list = QListWidget()
-        self.track_list.currentItemChanged.connect(
-            self.on_select
-        )
+        self.track_list.currentItemChanged.connect(self.on_select)
 
         left.addWidget(self.track_list, 1)
 
@@ -143,7 +142,6 @@ class TracksPage(QWidget):
         panel.setObjectName("panel")
 
         form = QVBoxLayout(panel)
-
         form.setContentsMargins(24, 22, 24, 22)
         form.setSpacing(8)
 
@@ -195,9 +193,7 @@ class TracksPage(QWidget):
 
         self.generate_btn = QPushButton("Generate")
         self.generate_btn.setCursor(Qt.PointingHandCursor)
-        self.generate_btn.clicked.connect(
-            self.generate
-        )
+        self.generate_btn.clicked.connect(self.generate)
 
         form.addWidget(self.generate_btn)
 
@@ -215,6 +211,44 @@ class TracksPage(QWidget):
         self.job = None
 
         self.apply_theme()
+        self.reload()
+
+    # ==============================================
+    # USER MANAGEMENT
+    # ==============================================
+
+    @staticmethod
+    def normalize_user(user_email):
+
+        if not user_email:
+            return None
+
+        user_email = str(user_email).strip().lower()
+
+        return user_email if user_email else None
+
+    def set_user(self, user_email):
+
+        new_user = self.normalize_user(user_email)
+
+        # Do not change account while generation is running.
+        if self.worker is not None and self.worker.isRunning():
+            QMessageBox.warning(
+                self,
+                "Please wait",
+                "Wait until the current generation finishes "
+                "before changing accounts."
+            )
+            return
+
+        self.user_email = new_user
+
+        self.job = None
+
+        self.theme_edit.clear()
+        self.notes_edit.clear()
+        self.status.clear()
+
         self.reload()
 
     # ==============================================
@@ -381,7 +415,22 @@ class TracksPage(QWidget):
 
         self.track_list.clear()
 
-        for row in dbt.list_tracks():
+        if not self.user_email:
+
+            self.selected_label.setText(
+                "Log in to view your tracks."
+            )
+
+            self.generate_btn.setEnabled(False)
+            self.remove_btn.setEnabled(False)
+            self.upload_btn.setEnabled(True)
+
+            return
+
+        # Load only the current user's tracks.
+        rows = dbt.list_tracks(self.user_email)
+
+        for row in rows:
 
             item = QListWidgetItem(
                 f"{row['title']}\n"
@@ -420,15 +469,23 @@ class TracksPage(QWidget):
         has = current is not None
 
         self.generate_btn.setEnabled(
-            has and self.worker is None
+            has and self.worker is None and self.user_email is not None
         )
 
-        self.remove_btn.setEnabled(has)
-
-        self.selected_label.setText(
-            current.data(Qt.UserRole + 1)
-            if has else "Select a track to begin"
+        self.remove_btn.setEnabled(
+            has and self.user_email is not None
         )
+
+        if has:
+            self.selected_label.setText(
+                current.data(Qt.UserRole + 1)
+            )
+        else:
+            self.selected_label.setText(
+                "Select a track to begin"
+                if self.user_email
+                else "Log in to view your tracks."
+            )
 
         self.status.setText("")
 
@@ -438,20 +495,33 @@ class TracksPage(QWidget):
 
     def upload_tracks(self):
 
-        # Uploading requires a login.
+        # Login is required.
         check = getattr(self, "can_upload", None)
 
         if check and not check():
             return
 
-        left = self.uploads_left()
+        if not self.user_email:
+            QMessageBox.warning(
+                self,
+                "Login required",
+                "Please log in before uploading tracks."
+            )
+            return
+
+        # Check upload limit.
+        left_func = getattr(self, "uploads_left", None)
+
+        if left_func is None:
+            return
+
+        left = left_func()
 
         # -1 means Supabase is unavailable.
-        # Do not show Plans when there is an internet problem.
         if left < 0:
             return
 
-        # Show Plans only when the actual upload limit is reached.
+        # Upload limit reached.
         if left == 0:
             self.limit_reached()
             return
@@ -474,6 +544,13 @@ class TracksPage(QWidget):
         last_id = None
         failed = []
 
+        # Get the current user's track folder.
+        user_tracks_dir = dbt.get_user_tracks_dir(
+            self.user_email
+        )
+
+        os.makedirs(user_tracks_dir, exist_ok=True)
+
         for src in files:
 
             dest = None
@@ -484,31 +561,50 @@ class TracksPage(QWidget):
                 name = os.path.basename(src)
                 base, ext = os.path.splitext(name)
 
-                dest = os.path.join(dbt.TRACKS_DIR, name)
+                dest = os.path.join(
+                    user_tracks_dir,
+                    name
+                )
+
                 n = 1
 
                 while os.path.exists(dest):
+
                     dest = os.path.join(
-                        dbt.TRACKS_DIR,
+                        user_tracks_dir,
                         f"{base}_{n}{ext}"
                     )
+
                     n += 1
 
-                # Save the file and database record locally.
+                # Copy audio file into the user's folder.
                 shutil.copy2(src, dest)
 
+                # Save database record with user email.
                 track_id = dbt.add_track(
-                    base, dest, os.path.getsize(dest)
+                    base,
+                    dest,
+                    os.path.getsize(dest),
+                    self.user_email
                 )
 
-                # Ask Supabase to approve and count this upload.
-                allowed = self.count_upload()
+                if track_id is None:
+                    raise RuntimeError(
+                        "Could not save the track to the database."
+                    )
+
+                # Ask Supabase to approve and count upload.
+                count_func = getattr(self, "count_upload", None)
+
+                allowed = count_func() if count_func else False
 
                 if not allowed:
 
-                    # Remove the local record and file if rejected.
-                    if track_id is not None:
-                        dbt.delete_track(track_id)
+                    # Remove only this user's database record.
+                    dbt.delete_track(
+                        track_id,
+                        self.user_email
+                    )
 
                     if os.path.exists(dest):
                         os.remove(dest)
@@ -516,6 +612,7 @@ class TracksPage(QWidget):
                     failed.append(
                         f"{name}: Upload was not approved by the server."
                     )
+
                     break
 
                 last_id = track_id
@@ -525,7 +622,10 @@ class TracksPage(QWidget):
                 # Clean up a partially saved upload.
                 if track_id is not None:
                     try:
-                        dbt.delete_track(track_id)
+                        dbt.delete_track(
+                            track_id,
+                            self.user_email
+                        )
                     except Exception:
                         pass
 
@@ -563,6 +663,9 @@ class TracksPage(QWidget):
         if check and not check():
             return
 
+        if not self.user_email:
+            return
+
         track_id, title = self.current_track()
 
         if track_id is None:
@@ -577,8 +680,20 @@ class TracksPage(QWidget):
 
         if answer == QMessageBox.Yes:
 
-            dbt.delete_track(track_id)
-            self.reload()
+            # Delete only if this track belongs to current user.
+            deleted = dbt.delete_track(
+                track_id,
+                self.user_email
+            )
+
+            if deleted:
+                self.reload()
+            else:
+                QMessageBox.warning(
+                    self,
+                    "Remove failed",
+                    "This track could not be removed."
+                )
 
     # ==============================================
     # GENERATE
@@ -587,6 +702,14 @@ class TracksPage(QWidget):
     def generate(self):
 
         if self.worker is not None:
+            return
+
+        if not self.user_email:
+            QMessageBox.warning(
+                self,
+                "Login required",
+                "Please log in before generating visuals."
+            )
             return
 
         track_id, title = self.current_track()
@@ -605,6 +728,18 @@ class TracksPage(QWidget):
             self.theme_edit.setFocus()
             return
 
+        current_item = self.track_list.currentItem()
+
+        audio_path = current_item.data(
+            Qt.UserRole + 2
+        )
+
+        if not audio_path or not os.path.isfile(audio_path):
+            self.status.setText(
+                "The selected audio file could not be found."
+            )
+            return
+
         self.job = {
             "track_id": track_id,
             "title": title,
@@ -612,15 +747,18 @@ class TracksPage(QWidget):
             "mood": self.mood_box.currentText(),
             "style": self.style_box.currentText(),
             "notes": self.notes_edit.toPlainText().strip(),
+            "user": self.user_email,
         }
 
-        audio_path = self.track_list.currentItem().data(
-            Qt.UserRole + 2
+        # Get this user's visuals directory.
+        user_visuals_dir = dbv.get_user_visuals_dir(
+            self.user_email
         )
+
+        os.makedirs(user_visuals_dir, exist_ok=True)
 
         self.generate_btn.setEnabled(False)
         self.generate_btn.setText("Working...")
-
         self.status.setText("Starting...")
 
         self.worker = PipelineWorker({
@@ -630,7 +768,7 @@ class TracksPage(QWidget):
             "mood": self.job["mood"],
             "style": self.job["style"],
             "notes": self.job["notes"],
-            "out_dir": dbv.VISUALS_DIR,
+            "out_dir": user_visuals_dir,
         })
 
         self.worker.progress.connect(
@@ -653,9 +791,19 @@ class TracksPage(QWidget):
 
         self.worker.start()
 
+    # ==============================================
+    # PIPELINE RESULT
+    # ==============================================
+
     def on_pipeline_done(self, result):
 
         j = self.job
+
+        if not j or j.get("user") != self.user_email:
+            self.status.setText(
+                "The account changed before the result was saved."
+            )
+            return
 
         def get(key):
             return (
@@ -678,6 +826,7 @@ class TracksPage(QWidget):
 
         try:
 
+            # Save visual record with current user.
             dbv.add_visual(
                 j["track_id"],
                 j["title"],
@@ -687,7 +836,8 @@ class TracksPage(QWidget):
                 j["notes"],
                 thumbnail,
                 video,
-                analysis
+                analysis,
+                user=j["user"]
             )
 
         except Exception as e:
@@ -699,7 +849,8 @@ class TracksPage(QWidget):
             return
 
         self.status.setText(
-            "Saved to Visuals. Open the Visuals tab to see it."
+            "Saved to your Visuals folder. "
+            "Open the Visuals tab to see it."
         )
 
     def on_pipeline_failed(self, message):
@@ -710,16 +861,14 @@ class TracksPage(QWidget):
 
     def on_worker_finished(self):
 
-        self.worker.deleteLater()
+        if self.worker is not None:
+            self.worker.deleteLater()
+
         self.worker = None
 
         self.generate_btn.setText("Generate")
 
         self.generate_btn.setEnabled(
             self.track_list.currentItem() is not None
+            and self.user_email is not None
         )
-
-
-def settings_theme_is_light(colors):
-
-    return colors == theme.LIGHT

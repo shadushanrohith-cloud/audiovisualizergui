@@ -24,6 +24,7 @@ import supabase_auth
 from settings import SettingsPanel
 from background import BackgroundWidget
 
+
 def is_light():
     return settings.get("appearance.theme", "Dark") == "Light"
 
@@ -101,8 +102,10 @@ def make_icon(kind, color="#ffffff"):
             line(19, 7, 19, 13)
             line(16, 10, 22, 10)
     else:
-        for points in ((4, 4, 11, 4), (4, 4, 4, 20), (4, 20, 11, 20),
-                       (10, 12, 21, 12), (17, 8, 21, 12), (17, 16, 21, 12)):
+        for points in (
+            (4, 4, 11, 4), (4, 4, 4, 20), (4, 20, 11, 20),
+            (10, 12, 21, 12), (17, 8, 21, 12), (17, 16, 21, 12)
+        ):
             line(*points)
 
     p.end()
@@ -173,8 +176,11 @@ class VoxyWindow(QMainWindow):
         self.setWindowTitle("VOXY — Every Beat Has a Visual")
         self.setMinimumSize(1024, 640)
 
+        self.current_user = None
+
         assets = os.path.join(
             os.path.dirname(os.path.abspath(__file__)), "..", "assets")
+
         self.bg_widget = BackgroundWidget(
             os.path.join(assets, "images.jpg"),
             light_image_path=os.path.join(assets, "images_light.png"),
@@ -187,11 +193,13 @@ class VoxyWindow(QMainWindow):
         # Header
         header = QHBoxLayout()
         header.setSpacing(2)
+
         self.logo = QLabel("VOXY")
         header.addWidget(self.logo)
 
         self.nav_buttons = []
         names = ["Home", "Visuals", "Tracks", "Live", "Output", "About Us"]
+
         for index, name in enumerate(names):
             button = NavTab(name)
             button.setFocusPolicy(Qt.NoFocus)
@@ -223,7 +231,6 @@ class VoxyWindow(QMainWindow):
         header.addWidget(self.settings_btn)
         header.addSpacing(10)
 
-        self.current_user = None
         self.user_label = QLabel()
         self.user_label.setContentsMargins(0, 0, 8, 0)
         self.login_btn = QPushButton("Log In")
@@ -235,6 +242,7 @@ class VoxyWindow(QMainWindow):
         self.logout_btn.setAccessibleName("Account")
         self.user_label.hide()
         self.logout_btn.hide()
+
         header.addWidget(self.user_label)
         header.addWidget(self.login_btn)
         header.addWidget(self.logout_btn)
@@ -244,25 +252,40 @@ class VoxyWindow(QMainWindow):
         # Pages
         self.pages = QStackedWidget()
         self.home_page = self.create_home_page()
-        self.visuals_page = VisualsPage()
+
+        # User-aware pages
+        self.visuals_page = VisualsPage(
+            user_email=self.current_user
+        )
+
         self.tracks_page = TracksPage()
+
+        # Set the initial user (None = logged out)
+        self.tracks_page.set_user(self.current_user)
+
         self.tracks_page.can_upload = self.require_login
         self.tracks_page.uploads_left = (
             lambda: subscription.remaining(self.current_user))
         self.tracks_page.count_upload = (
             lambda: subscription.add_upload(self.current_user))
         self.tracks_page.limit_reached = self.limit_reached
+
         self.live_page = LivePage()
         self.output_page = OutputPage()
         self.about_page = AboutPage()
-        for page in (self.home_page, self.visuals_page, self.tracks_page,
-                     self.live_page, self.output_page, self.about_page):
+
+        for page in (
+            self.home_page, self.visuals_page, self.tracks_page,
+            self.live_page, self.output_page, self.about_page
+        ):
             self.pages.addWidget(page)
+
         main_layout.addWidget(self.pages, 1)
 
         # Panels
         self.login_panel = LoginPanel(self.bg_widget)
         self.login_panel.logged_in.connect(self.set_user)
+
         self.settings_panel = SettingsPanel(self.bg_widget)
         self.settings_panel.settings_saved.connect(self.on_settings_saved)
         self.settings_panel.resize_panel()
@@ -407,6 +430,7 @@ class VoxyWindow(QMainWindow):
         cards = QHBoxLayout()
         cards.setSpacing(16)
         self.feature_cards = []
+
         for title, desc in (
             ("AI Visual Generation", "Generates unique visuals from your music."),
             ("Track Database", "Organize, manage and play your tracks."),
@@ -416,21 +440,28 @@ class VoxyWindow(QMainWindow):
             card = FeatureCard(title, desc)
             self.feature_cards.append(card)
             cards.addWidget(card)
+
         home_layout.addLayout(cards)
         return home
 
     def set_user(self, name):
         self.current_user = name
+
+        # Update user for both pages
+        self.visuals_page.set_user(name)
+        self.tracks_page.set_user(name)
+
         signed_in = name is not None
+
         self.greeting.setText(
             f"Welcome back, {name.split('@')[0]}. Good to see you."
             if signed_in else "Welcome, we're glad you're here.")
+
         self.logout_btn.setText(name[:1].upper() if signed_in else "")
         self.logout_btn.setVisible(signed_in)
         self.login_btn.setVisible(not signed_in)
 
     def logout_user(self):
-
         if self.current_user:
             supabase_auth.sign_out(self.current_user)
 
@@ -467,17 +498,15 @@ class VoxyWindow(QMainWindow):
     def on_settings_saved(self):
         self.update_background(self.pages.currentIndex())
 
-        # 1. Restore the old styles first
         self.runtime_scaler.apply(1.0)
 
-        # 2. Then apply the new theme
         for i in range(self.pages.count()):
             page = self.pages.widget(i)
             if hasattr(page, "apply_theme"):
                 page.apply_theme()
+
         self.apply_theme()
 
-        # 3. Remember the new styles and scale again
         self.runtime_scaler.rebuild_baseline()
         self.runtime_scaler.apply(settings.get_scale())
         self.settings_panel.resize_panel()
@@ -494,30 +523,33 @@ class VoxyWindow(QMainWindow):
         """)
 
         menu.addAction("Log Out", self.logout_user)
-
         menu.exec(self.logout_btn.mapToGlobal(
             self.logout_btn.rect().bottomLeft()))
 
     def switch_page(self, index):
         self.pages.setCurrentIndex(index)
         self.update_background(index)
+
         for i, button in enumerate(self.nav_buttons):
             button.setChecked(i == index)
             button.update()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+
         if hasattr(self, "settings_panel"):
             self.settings_panel.resize_panel()
+
         if hasattr(self, "search_btn"):
             self.search_btn.setGeometry(
                 max(0, self.search_box.width() - 30), 3, 24, 24)
 
 
 if __name__ == "__main__":
-    # RuntimeScaler handles scaling; do not also set QT_SCALE_FACTOR.
     app = QApplication(sys.argv)
     app.setApplicationName("VOXY")
+
     window = VoxyWindow()
     window.showMaximized()
+
     sys.exit(app.exec())

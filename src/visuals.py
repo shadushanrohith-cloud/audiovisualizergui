@@ -1,3 +1,9 @@
+"""VOXY Visuals Page.
+
+Displays, exports and deletes visuals belonging
+to the currently logged-in user.
+"""
+
 import json
 import os
 import shutil
@@ -5,8 +11,16 @@ import shutil
 from PySide6.QtCore import Qt, QSize, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QPixmap
 from PySide6.QtWidgets import (
-    QWidget, QFrame, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
-    QListWidget, QListWidgetItem, QFileDialog, QMessageBox
+    QWidget,
+    QFrame,
+    QHBoxLayout,
+    QVBoxLayout,
+    QLabel,
+    QPushButton,
+    QListWidget,
+    QListWidgetItem,
+    QFileDialog,
+    QMessageBox
 )
 
 import dbv
@@ -15,9 +29,16 @@ import theme
 
 class VisualsPage(QWidget):
 
-    def __init__(self):
+    def __init__(self, user_email=None):
 
         super().__init__()
+
+        # Current logged-in user
+        self.user_email = (
+            user_email.strip().lower()
+            if isinstance(user_email, str) and user_email.strip()
+            else None
+        )
 
         dbv.init()
 
@@ -219,8 +240,6 @@ class VisualsPage(QWidget):
         accent = colors["ACCENT"]
         border = colors["BORDER"]
 
-        # Font sizes
-
         normal_size = theme.fs(13)
         title_size = theme.fs(28)
         name_size = theme.fs(18)
@@ -340,6 +359,20 @@ class VisualsPage(QWidget):
         """)
 
     # ========================================================
+    # UPDATE CURRENT USER
+    # ========================================================
+
+    def set_user(self, user_email):
+
+        self.user_email = (
+            user_email.strip().lower()
+            if isinstance(user_email, str) and user_email.strip()
+            else None
+        )
+
+        self.reload()
+
+    # ========================================================
     # REFRESH WHEN PAGE OPENS
     # ========================================================
 
@@ -347,7 +380,6 @@ class VisualsPage(QWidget):
 
         self.apply_theme()
 
-        # Pick up anything generated on the Tracks tab
         self.reload()
 
         super().showEvent(event)
@@ -362,9 +394,31 @@ class VisualsPage(QWidget):
 
         self.gallery.clear()
 
-        rows = dbv.list_visuals()
+        # No logged-in user: show no visuals.
+        if not self.user_email:
+
+            self.empty_label.setVisible(True)
+
+            self.preview.setPixmap(QPixmap())
+            self.preview.setText("Please log in to view your visuals.")
+
+            self.name_label.setText("")
+            self.info_label.setText("")
+
+            self.play_btn.setEnabled(False)
+            self.export_btn.setEnabled(False)
+            self.delete_btn.setEnabled(False)
+
+            self.play_btn.setVisible(False)
+
+            return
+
+        # Load only current user's visuals.
+        rows = dbv.list_visuals(self.user_email)
 
         for row in rows:
+
+            row = dict(row)
 
             item = QListWidgetItem(
                 row["track_title"] or "Untitled"
@@ -377,18 +431,20 @@ class VisualsPage(QWidget):
 
             item.setData(
                 Qt.UserRole + 1,
-                dict(row)
+                row
             )
 
+            image_path = row.get("image_path")
+
             if (
-                row["image_path"]
-                and os.path.exists(row["image_path"])
+                image_path
+                and os.path.exists(image_path)
             ):
 
                 item.setIcon(
                     QIcon(
                         QPixmap(
-                            row["image_path"]
+                            image_path
                         ).scaled(
                             440,
                             248,
@@ -455,10 +511,12 @@ class VisualsPage(QWidget):
             row is not None
         )
 
+        self.play_btn.setEnabled(
+            bool(row and row.get("video_path"))
+        )
+
         self.play_btn.setVisible(
-            bool(
-                row and row.get("video_path")
-            )
+            bool(row and row.get("video_path"))
         )
 
         if row is None:
@@ -474,9 +532,11 @@ class VisualsPage(QWidget):
 
             return
 
+        image_path = row.get("image_path") or ""
+
         pix = (
-            QPixmap(row["image_path"])
-            if row["image_path"]
+            QPixmap(image_path)
+            if image_path
             else QPixmap()
         )
 
@@ -500,15 +560,15 @@ class VisualsPage(QWidget):
             )
 
         self.name_label.setText(
-            row["track_title"] or "Untitled"
+            row.get("track_title") or "Untitled"
         )
 
         details = [
-            f"Theme: {row['theme']}",
-            f"Mood: {row['mood']}   Style: {row['style']}"
+            f"Theme: {row.get('theme') or ''}",
+            f"Mood: {row.get('mood') or ''}   Style: {row.get('style') or ''}"
         ]
 
-        if row["notes"]:
+        if row.get("notes"):
 
             details.append(
                 f"Notes: {row['notes']}"
@@ -519,6 +579,9 @@ class VisualsPage(QWidget):
             analysis = json.loads(
                 row.get("analysis") or "{}"
             )
+
+            if not isinstance(analysis, dict):
+                analysis = {}
 
         except (ValueError, TypeError):
 
@@ -531,7 +594,7 @@ class VisualsPage(QWidget):
             )
 
         details.append(
-            f"Created {row['created_at']}"
+            f"Created {row.get('created_at') or ''}"
         )
 
         self.info_label.setText(
@@ -544,12 +607,20 @@ class VisualsPage(QWidget):
 
     def media_path(self, row):
 
+        if not row:
+            return None
+
         video = row.get("video_path")
 
+        if video and os.path.exists(video):
+            return video
+
+        image = row.get("image_path")
+
         return (
-            video
-            if video and os.path.exists(video)
-            else row["image_path"] or None
+            image
+            if image and os.path.exists(image)
+            else None
         )
 
     # ========================================================
@@ -587,12 +658,9 @@ class VisualsPage(QWidget):
 
         row = self.current_row()
 
-        path = (
-            self.media_path(row)
-            if row else None
-        )
+        path = self.media_path(row)
 
-        if not path or not os.path.exists(path):
+        if not path:
             return
 
         ext = os.path.splitext(path)[1]
@@ -629,19 +697,32 @@ class VisualsPage(QWidget):
 
         row = self.current_row()
 
-        if row is None:
+        if row is None or not self.user_email:
             return
 
         answer = QMessageBox.question(
             self,
             "Delete visual",
-            "Delete this visual permanently?"
+            "Delete this visual permanently?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No
         )
 
         if answer == QMessageBox.Yes:
 
-            dbv.delete_visual(
-                row["id"]
+            deleted = dbv.delete_visual(
+                row["id"],
+                self.user_email
             )
 
-            self.reload()
+            if deleted:
+
+                self.reload()
+
+            else:
+
+                QMessageBox.warning(
+                    self,
+                    "Delete failed",
+                    "You cannot delete this visual."
+                )

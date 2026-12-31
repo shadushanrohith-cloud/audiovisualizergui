@@ -243,7 +243,7 @@ def sign_up(email, username, password):
 def sign_in(identifier, password):
     """Login using email or username."""
 
-    identifier = _key(identifier)
+    identifier = (identifier or "").strip()
 
     if "@" in identifier:
         data, err = _request(
@@ -387,7 +387,46 @@ def sign_out(name):
         pass
 
     return True
+# =========================================================
+# GET USER EMAIL
+# =========================================================
 
+def get_user_email(name):
+    """Get the authenticated user's email from Supabase."""
+
+    session = _sessions.get(_key(name))
+
+    if not session:
+        return None
+
+    try:
+        data = _http(
+            "GET",
+            f"{SUPABASE_URL.rstrip('/')}/auth/v1/user",
+            session["access"]
+        )
+
+        return data.get("email")
+
+    except urllib.error.HTTPError as error:
+        if error.code == 401 and _refresh(name):
+            session = _sessions.get(_key(name))
+
+            if session:
+                try:
+                    data = _http(
+                        "GET",
+                        f"{SUPABASE_URL.rstrip('/')}/auth/v1/user",
+                        session["access"]
+                    )
+                    return data.get("email")
+                except (urllib.error.HTTPError, OSError, ValueError):
+                    return None
+
+        return None
+
+    except (OSError, ValueError):
+        return None
 
 # =========================================================
 # DATABASE API
@@ -430,3 +469,240 @@ def api(method, path, name, payload=None):
             return None, OFFLINE
 
     return None, "Error"
+
+# =========================================================
+# PROFILE MANAGEMENT
+# =========================================================
+
+def update_username(name, new_username):
+    """Update username and keep the current session active."""
+
+    new_username = (new_username or "").strip()
+
+    if not new_username:
+        return False, "Username cannot be empty."
+
+    if not (
+        3 <= len(new_username) <= 20
+        and new_username.replace("_", "").isalnum()
+    ):
+        return False, (
+            "Username must be 3-20 characters "
+            "and contain only letters, numbers, and underscores."
+        )
+
+    user_id = get_auth_user_id(name)
+
+    if not user_id:
+        return False, "Could not identify your account."
+
+    rows, error = api(
+        "PATCH",
+        f"profiles?user_id=eq.{user_id}&select=username",
+        name,
+        {"username": new_username}
+    )
+
+    if error:
+        if "duplicate" in error.lower() or "unique" in error.lower():
+            return False, "That username is already taken."
+
+        return False, error
+
+    # Move the active session to the new username.
+    old_key = _key(name)
+    new_key = _key(new_username)
+
+    session = _sessions.pop(old_key, None)
+
+    if session:
+        _sessions[new_key] = session
+
+    return True, None
+
+
+def get_auth_user_id(name):
+    """Get the authenticated user's Supabase ID."""
+
+    session = _sessions.get(_key(name))
+
+    if not session:
+        return None
+
+    try:
+        data = _http(
+            "GET",
+            f"{SUPABASE_URL.rstrip('/')}/auth/v1/user",
+            session["access"]
+        )
+
+        return data.get("id")
+
+    except urllib.error.HTTPError as error:
+        if error.code == 401 and _refresh(name):
+            return get_auth_user_id(name)
+
+        return None
+
+    except (OSError, ValueError):
+        return None
+
+# =========================================================
+# PROFILE PHOTO UPLOAD
+# =========================================================
+
+def upload_profile_photo(name, file_path):
+    """Upload a profile photo to the user's Supabase Storage folder."""
+
+    user_id = get_auth_user_id(name)
+
+    if not user_id:
+        return None, "Could not identify the logged-in user."
+
+    extension = os.path.splitext(file_path)[1].lower()
+
+    allowed_extensions = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp"
+    }
+
+    if extension not in allowed_extensions:
+        return None, "Please select a JPG, PNG, or WEBP image."
+
+    try:
+        with open(file_path, "rb") as image_file:
+            image_data = image_file.read()
+
+        if len(image_data) > 2 * 1024 * 1024:
+            return None, "Image must be smaller than 2 MB."
+
+        content_type = allowed_extensions[extension]
+        object_path = f"{user_id}/profile{extension}"
+
+        request = urllib.request.Request(
+            f"{SUPABASE_URL.rstrip('/')}/storage/v1/object/profile-photos/{object_path}",
+            data=image_data,
+            headers={
+                "apikey": SUPABASE_KEY,
+                "Authorization": "Bearer " + _sessions[_key(name)]["access"],
+                "Content-Type": content_type,
+                "x-upsert": "true"
+            },
+            method="POST"
+        )
+
+        with urllib.request.urlopen(request, timeout=20) as response:
+            response.read()
+
+        public_url = (
+            f"{SUPABASE_URL.rstrip('/')}/storage/v1/object/public/"
+            f"profile-photos/{object_path}"
+        )
+
+        return public_url, None
+
+    except urllib.error.HTTPError as error:
+        try:
+            detail = error.read().decode()
+        except OSError:
+            detail = ""
+
+        return None, f"Photo upload failed: {detail or error.code}"
+
+    except (OSError, KeyError, ValueError):
+        return None, OFFLINE
+
+# =========================================================
+# SAVE PROFILE PHOTO URL
+# =========================================================
+
+def save_profile_photo_url(name, photo_url):
+    """Save the uploaded profile photo URL in the user's profile."""
+
+    user_id = get_auth_user_id(name)
+
+    if not user_id:
+        return False, "Could not identify the logged-in user."
+
+    rows, error = api(
+        "PATCH",
+        f"profiles?user_id=eq.{user_id}",
+        name,
+        {
+            "avatar_url": photo_url
+        }
+    )
+
+    if error:
+        return False, error
+
+    return True, None
+
+
+def get_profile_photo_url(name):
+    """Get the saved profile photo URL."""
+
+    rows, error = api(
+        "GET",
+        "profiles?select=avatar_url&limit=1",
+        name
+    )
+
+    if error:
+        return None
+
+    if rows and isinstance(rows, list):
+        return rows[0].get("avatar_url")
+
+    return None
+
+def remove_profile_photo(name):
+    """Remove the user's profile photo from Supabase Storage."""
+
+    user_id = get_auth_user_id(name)
+
+    if not user_id:
+        return False, "Could not identify the logged-in user."
+
+    photo_url = get_profile_photo_url(name)
+
+    if photo_url:
+        try:
+            object_path = photo_url.split(
+                "/storage/v1/object/public/profile-photos/",
+                1
+            )[1].split("?", 1)[0]
+
+            session = _sessions.get(_key(name))
+
+            if not session:
+                return False, "Not logged in."
+
+            request = urllib.request.Request(
+                f"{SUPABASE_URL.rstrip('/')}/storage/v1/object/profile-photos",
+                data=json.dumps({"prefixes": [object_path]}).encode(),
+                headers={
+                    "apikey": SUPABASE_KEY,
+                    "Authorization": "Bearer " + session["access"],
+                    "Content-Type": "application/json"
+                },
+                method="DELETE"
+            )
+
+            with urllib.request.urlopen(request, timeout=20) as response:
+                response.read()
+
+        except urllib.error.HTTPError as error:
+            return False, f"Photo delete failed: {error.code}"
+
+        except (OSError, KeyError, ValueError, IndexError):
+            return False, OFFLINE
+
+    success, error = save_profile_photo_url(name, None)
+
+    if not success:
+        return False, error
+
+    return True, None

@@ -26,9 +26,9 @@ Deno.serve(async (req) => {
 
   let body: { identifier?: string; password?: string };
   try { body = await req.json(); } catch { return reply(WRONG, 400); }
-  const identifier = String(body.identifier ?? "").trim().toLowerCase();
+  const identifier = String(body.identifier ?? "").trim();
   const password = String(body.password ?? "");
-  if (!/^[a-z0-9_]{3,20}$/.test(identifier) || !password || password.length > 200) {
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(identifier) || !password || password.length > 200) {
     return reply(WRONG, 401);
   }
 

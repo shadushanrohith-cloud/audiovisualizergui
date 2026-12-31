@@ -1,3 +1,4 @@
+import urllib.request
 import os
 import sys
 
@@ -7,11 +8,13 @@ import subscription
 from ui_scaling import RuntimeScaler
 
 from PySide6.QtCore import Qt, QSize, QPointF, QRectF
-from PySide6.QtGui import QFont, QPixmap, QPainter, QColor, QIcon, QPen
+from PySide6.QtGui import (
+    QFont, QPixmap, QPainter, QColor, QIcon, QPen
+)
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFrame, QMenu, QMessageBox, QSizePolicy, QStackedWidget,
-    QLineEdit
+    QLineEdit, QWidgetAction, QProgressBar, QFileDialog, QInputDialog
 )
 
 from visuals import VisualsPage
@@ -280,6 +283,8 @@ class VoxyWindow(QMainWindow):
         ):
             self.pages.addWidget(page)
 
+        self.profile_page = self.create_profile_page()
+        self.pages.addWidget(self.profile_page)
         main_layout.addWidget(self.pages, 1)
 
         # Panels
@@ -444,6 +449,343 @@ class VoxyWindow(QMainWindow):
         home_layout.addLayout(cards)
         return home
 
+
+
+    def create_profile_page(self):
+        page = QWidget()
+        page.setStyleSheet("QWidget { background: transparent; }")
+
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(40, 30, 40, 30)
+        layout.setSpacing(20)
+
+        heading = QLabel("My Profile")
+        heading.setStyleSheet(
+            "color: #FFFFFF; font-size: 28px; font-weight: bold;"
+        )
+
+        subtitle = QLabel("Manage your account information")
+        subtitle.setStyleSheet("color: #B8C0CC; font-size: 13px;")
+
+        card = QFrame()
+        card.setObjectName("profileCard")
+        card.setStyleSheet("""
+            QFrame#profileCard {
+                background-color: rgba(40, 45, 55, 0.85);
+                border: 1px solid #555B66;
+                border-radius: 14px;
+            }
+        """)
+
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(30, 25, 30, 25)
+        card_layout.setSpacing(18)
+
+        self.profile_avatar = QLabel("U")
+        self.profile_avatar.setFixedSize(90, 90)
+        self.profile_avatar.setAlignment(Qt.AlignCenter)
+        self.profile_avatar.setStyleSheet("""
+            background-color: #16A085;
+            color: white;
+            border-radius: 45px;
+            font-size: 34px;
+            font-weight: bold;
+        """)
+
+        self.profile_username = QLabel("Username")
+        self.profile_email = QLabel("Email")
+        self.profile_plan = QLabel("Plan: Free")
+        self.profile_usage = QLabel("Upload Usage: 0/3")
+
+        for label in (
+            self.profile_username,
+            self.profile_email,
+            self.profile_plan,
+            self.profile_usage
+        ):
+            label.setStyleSheet(
+                "color: #FFFFFF; font-size: 15px; padding: 5px;"
+            )
+
+
+
+        self.avatar_section = QWidget(card)
+        self.avatar_layout = QVBoxLayout(self.avatar_section)
+        self.avatar_layout.setContentsMargins(0, 5, 0, 5)
+        self.avatar_layout.setSpacing(16)
+
+        # Profile avatar
+        self.avatar_layout.addWidget(
+            self.profile_avatar, 0, Qt.AlignCenter
+        )
+
+        # Change Photo button
+        photo_button = QPushButton("Change Photo")
+        photo_button.setCursor(Qt.PointingHandCursor)
+        photo_button.setFixedSize(125, 36)
+        photo_button.clicked.connect(self.change_profile_photo)
+        photo_button.setStyleSheet("""
+            QPushButton {
+                background-color: #16A085;
+                color: white;
+                border: none;
+                border-radius: 8px;
+                font-size: 13px;
+                font-weight: bold;
+            }
+            QPushButton:hover {
+                background-color: #138D75;
+            }
+        """)
+
+        # Remove Photo button
+        remove_button = QPushButton("Remove Photo")
+        remove_button.setCursor(Qt.PointingHandCursor)
+        remove_button.setFixedSize(125, 36)
+        remove_button.clicked.connect(self.remove_profile_photo)
+        remove_button.setStyleSheet("""
+            QPushButton {
+                background-color: transparent;
+                color: #FF7777;
+                border: 1px solid #A94A4A;
+                border-radius: 8px;
+                font-size: 13px;
+            }
+            QPushButton:hover {
+                background-color: rgba(255, 80, 80, 0.12);
+                border: 1px solid #FF7777;
+            }
+        """)
+
+        # Keep both buttons in one centered row
+        photo_buttons_layout = QHBoxLayout()
+        photo_buttons_layout.setSpacing(12)
+        photo_buttons_layout.addWidget(photo_button)
+        photo_buttons_layout.addWidget(remove_button)
+
+        self.avatar_layout.addLayout(photo_buttons_layout)
+
+        card_layout.addWidget(self.avatar_section)
+        card_layout.addWidget(self.profile_username)
+        card_layout.addWidget(self.profile_email)
+        card_layout.addWidget(self.profile_plan)
+        card_layout.addWidget(self.profile_usage)
+
+
+        edit_button = QPushButton("Edit Profile")
+        edit_button.setCursor(Qt.PointingHandCursor)
+        edit_button.clicked.connect(self.edit_profile)
+        edit_button.setStyleSheet("""
+            QPushButton {
+                background-color: #16A085;
+                color: white;
+                border: none;
+                border-radius: 8px;
+                padding: 11px 24px;
+                font-weight: bold;
+            }
+            QPushButton:hover {
+                background-color: #138D75;
+            }
+        """)
+
+        back_button = QPushButton("Back to Home")
+        back_button.setCursor(Qt.PointingHandCursor)
+        back_button.clicked.connect(lambda: self.switch_page(0))
+        back_button.setStyleSheet("""
+            QPushButton {
+                background-color: #0f7a45;
+                color: white;
+                border: none;
+                border-radius: 8px;
+                padding: 10px 22px;
+                font-weight: bold;
+            }
+            QPushButton:hover {
+                background-color: #13975a;
+            }
+        """)
+
+        button_layout = QHBoxLayout()
+        button_layout.addWidget(edit_button)
+        button_layout.addWidget(back_button)
+        button_layout.addStretch()
+
+        layout.addWidget(heading)
+        layout.addWidget(subtitle)
+        layout.addWidget(card)
+        layout.addLayout(button_layout)
+        layout.addStretch()
+
+        return page
+
+    def show_profile(self):
+        username = self.current_user or "User"
+        email = self.current_email or "Email unavailable"
+        plan = self.current_plan.capitalize()
+
+
+        self.profile_avatar.setPixmap(QPixmap())
+        self.profile_avatar.setText(username[0].upper())
+
+        photo_url = supabase_auth.get_profile_photo_url(username)
+
+        if photo_url:
+            try:
+                with urllib.request.urlopen(
+                    photo_url,
+                    timeout=10
+                ) as response:
+                    image_data = response.read()
+
+                pixmap = QPixmap()
+                if pixmap.loadFromData(image_data):
+                    self.profile_avatar.setPixmap(
+                        pixmap.scaled(
+                            90,
+                            90,
+                            Qt.KeepAspectRatioByExpanding,
+                            Qt.SmoothTransformation
+                        )
+                    )
+                    self.profile_avatar.setText("")
+
+            except Exception as error:
+                print("Profile photo loading failed:", error)
+
+
+        self.profile_username.setText(f"Username: {username}")
+        self.profile_email.setText(f"Email: {email}")
+        self.profile_plan.setText(f"Plan: {plan}")
+
+        if plan.lower() == "pro":
+            usage = f"{self.uploads_used} uploads"
+        else:
+            usage = f"{self.uploads_used}/{self.uploads_limit}"
+
+        self.profile_usage.setText(f"Upload Usage: {usage}")
+
+        self.switch_page(6)
+
+
+
+    def edit_profile(self):
+        username, ok = QInputDialog.getText(
+            self,
+            "Edit Username",
+            "Enter your new username:",
+            text=self.current_user
+        )
+
+        if not ok or not username.strip():
+            return
+
+        new_username = username.strip()
+
+        success, error = supabase_auth.update_username(
+            self.current_user,
+            new_username
+        )
+
+        if not success:
+            QMessageBox.warning(
+                self,
+                "Update Failed",
+                error or "Could not update username."
+            )
+            return
+
+        self.current_user = new_username
+        self.logout_btn.setText(new_username[0].upper())
+        self.greeting.setText(
+            f"Welcome back, {new_username}. Good to see you."
+        )
+
+        QMessageBox.information(
+            self,
+            "Success",
+            "Username updated successfully."
+        )
+
+        self.show_profile()
+
+    def change_profile_photo(self):
+        photo_path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Select Profile Photo",
+            "",
+            "Images (*.png *.jpg *.jpeg *.webp)"
+        )
+
+        if not photo_path:
+            return
+
+        photo_url, error = supabase_auth.upload_profile_photo(
+            self.current_user,
+            photo_path
+        )
+
+        if not photo_url:
+            QMessageBox.warning(
+                self,
+                "Upload Failed",
+                error or "Could not upload profile photo."
+            )
+            return
+
+        success, error = supabase_auth.save_profile_photo_url(
+            self.current_user,
+            photo_url
+        )
+
+        if not success:
+            QMessageBox.warning(
+                self,
+                "Save Failed",
+                error or "Could not save profile photo."
+            )
+            return
+
+        QMessageBox.information(
+            self,
+            "Success",
+            "Profile photo updated successfully."
+        )
+
+        self.show_profile()
+
+    def remove_profile_photo(self):
+        reply = QMessageBox.question(
+            self,
+            "Remove Profile Photo",
+            "Are you sure you want to remove your profile photo?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No
+        )
+
+        if reply != QMessageBox.Yes:
+            return
+
+        success, error = supabase_auth.remove_profile_photo(
+            self.current_user
+        )
+
+        if not success:
+            QMessageBox.warning(
+                self,
+                "Remove Failed",
+                error or "Could not remove profile photo."
+            )
+            return
+
+        QMessageBox.information(
+            self,
+            "Success",
+            "Profile photo removed successfully."
+        )
+
+        self.show_profile()
+
     def set_user(self, name):
         self.current_user = name
 
@@ -453,11 +795,34 @@ class VoxyWindow(QMainWindow):
 
         signed_in = name is not None
 
+        self.current_email = None
+        self.current_plan = "free"
+        self.uploads_used = 0
+        self.uploads_limit = 3
+
+        if signed_in:
+            self.current_email = supabase_auth.get_user_email(name)
+
+            rows, error = supabase_auth.api(
+                "GET",
+                "profiles?select=plan,uploads_used,uploads_limit&limit=1",
+                name
+            )
+
+            if rows and isinstance(rows, list):
+                profile = rows[0]
+                self.current_plan = profile.get("plan", "free")
+                self.uploads_used = profile.get("uploads_used", 0)
+                self.uploads_limit = profile.get("uploads_limit", 3)
+
         self.greeting.setText(
             f"Welcome back, {name.split('@')[0]}. Good to see you."
-            if signed_in else "Welcome, we're glad you're here.")
+            if signed_in else "Welcome, we're glad you're here."
+        )
 
-        self.logout_btn.setText(name[:1].upper() if signed_in else "")
+        self.logout_btn.setText(
+            name[:1].upper() if signed_in else ""
+        )
         self.logout_btn.setVisible(signed_in)
         self.login_btn.setVisible(not signed_in)
 
@@ -511,18 +876,276 @@ class VoxyWindow(QMainWindow):
         self.runtime_scaler.apply(settings.get_scale())
         self.settings_panel.resize_panel()
 
+
+
+
     def show_account_menu(self):
         c = theme.get_theme()
-        selected = "#e5e5e5" if is_light() else "#333333"
+        light = is_light()
+
         menu = QMenu(self)
+        menu.setMinimumWidth(320)
+
         menu.setStyleSheet(f"""
-            QMenu {{ background: {c["PANEL"]}; color: {c["TEXT"]};
-                border: 1px solid {c["BORDER"]}; font-size: {theme.fs(12)}px; }}
-            QMenu::item {{ padding: 8px 24px; }}
-            QMenu::item:selected {{ background: {selected}; }}
+            QMenu {{
+                background: {c["PANEL"]};
+                color: {c["TEXT"]};
+                border: 1px solid {c["BORDER"]};
+                border-radius: 16px;
+                padding: 7px;
+            }}
+            QMenu::item {{
+                padding: 12px 15px;
+                min-height: 24px;
+                border-radius: 9px;
+                font-size: 14px;
+                font-weight: 600;
+            }}
+            QMenu::item:selected {{
+                background: {"#e5e5e5" if light else "#263448"};
+            }}
+            QMenu::separator {{
+                height: 1px;
+                background: {c["BORDER"]};
+                margin: 8px 5px;
+            }}
         """)
 
-        menu.addAction("Log Out", self.logout_user)
+        username = self.current_user or "User"
+        email = self.current_email or "Email unavailable"
+        plan = self.current_plan.capitalize()
+
+        # Account header
+        header = QWidget()
+        header.setMinimumWidth(290)
+
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(8, 8, 8, 10)
+        header_layout.setSpacing(12)
+
+        avatar = QLabel(username[0].upper())
+        avatar.setFixedSize(54, 54)
+        avatar.setAlignment(Qt.AlignCenter)
+        avatar.setStyleSheet("""
+            background-color: #079C9A;
+            color: white;
+            border-radius: 34px;
+            font-size: 24px;
+            font-weight: bold;
+        """)
+
+        details = QVBoxLayout()
+        details.setSpacing(7)
+
+        name_label = QLabel(username)
+        name_label.setStyleSheet(
+            "font-size: 16px; font-weight: bold; color: #FFFFFF;"
+        )
+
+        email_label = QLabel(email)
+        email_label.setWordWrap(True)
+        email_label.setStyleSheet(
+            "font-size: 11px; color: #AAB4C5;"
+        )
+
+        details.addWidget(name_label)
+        details.addWidget(email_label)
+
+        header_layout.addWidget(avatar)
+        header_layout.addLayout(details, 1)
+
+        header_action = QWidgetAction(menu)
+        header_action.setDefaultWidget(header)
+        menu.addAction(header_action)
+
+        menu.addSeparator()
+
+        # Subscription Plan Card
+        plan_card = QFrame()
+        plan_card.setMinimumWidth(290)
+        plan_card.setObjectName("planCard")
+        plan_card.setStyleSheet("""
+            QFrame#planCard {
+                background-color: #292317;
+                border: 1px solid #A98535;
+                border-radius: 14px;
+            }
+        """)
+
+        plan_layout = QHBoxLayout(plan_card)
+        plan_layout.setContentsMargins(13, 11, 13, 11)
+        plan_layout.setSpacing(11)
+
+        crown = QLabel("♛")
+        crown.setFixedSize(46, 46)
+        crown.setAlignment(Qt.AlignCenter)
+        crown.setStyleSheet("""
+            background-color: #49391D;
+            color: #FFD15C;
+            border: 2px solid #B58A35;
+            border-radius: 29px;
+            font-size: 25px;
+        """)
+
+        plan_details = QVBoxLayout()
+        plan_details.setSpacing(5)
+
+        plan_title = QLabel("SUBSCRIPTION PLAN")
+        plan_title.setObjectName("planTitle")
+        plan_title.setFrameShape(QFrame.NoFrame)
+        plan_title.setStyleSheet("""
+            QLabel#planTitle {
+                color: #F2C45B;
+                font-size: 12px;
+                font-weight: bold;
+                background: transparent;
+                border: none;
+                padding: 0px;
+            }
+        """)
+
+        plan_name = QLabel(f"{plan} Plan")
+        plan_name.setStyleSheet(
+            "color: #FFFFFF; font-size: 16px; font-weight: bold;"
+        )
+
+        plan_details.addWidget(plan_title)
+        plan_details.addWidget(plan_name)
+
+        plan_badge = QLabel(plan.upper())
+        plan_badge.setAlignment(Qt.AlignCenter)
+        plan_badge.setMinimumWidth(65)
+        plan_badge.setStyleSheet("""
+            background-color: #F3C34D;
+            color: #30230C;
+            border-radius: 15px;
+            padding: 8px 12px;
+            font-size: 12px;
+            font-weight: bold;
+        """)
+
+        plan_layout.addWidget(crown)
+        plan_layout.addLayout(plan_details, 1)
+        plan_layout.addWidget(plan_badge)
+
+        plan_action = QWidgetAction(menu)
+        plan_action.setDefaultWidget(plan_card)
+        menu.addAction(plan_action)
+
+        menu.addSeparator()
+
+        # Upload Usage Card
+        usage_card = QFrame()
+        usage_card.setMinimumWidth(290)
+        usage_card.setObjectName("usageCard")
+        usage_card.setStyleSheet("""
+            QFrame#usageCard {
+                background-color: #102D2B;
+                border: 1px solid #237F70;
+                border-radius: 14px;
+            }
+        """)
+
+        usage_layout = QVBoxLayout(usage_card)
+        usage_layout.setContentsMargins(13, 11, 13, 11)
+        usage_layout.setSpacing(9)
+
+        usage_header = QHBoxLayout()
+
+        usage_icon = QLabel("☁")
+        usage_icon.setFixedSize(42, 42)
+        usage_icon.setAlignment(Qt.AlignCenter)
+        usage_icon.setStyleSheet("""
+            color: #48E7BD;
+            font-size: 27px;
+            background: transparent;
+            border: none;
+        """)
+
+        usage_details = QVBoxLayout()
+        usage_details.setSpacing(5)
+
+        usage_title = QLabel("UPLOAD USAGE")
+        usage_title.setObjectName("usageTitle")
+        usage_title.setFrameShape(QFrame.NoFrame)
+        usage_title.setStyleSheet("""
+            QLabel#usageTitle {
+                color: #48E7BD;
+                font-size: 12px;
+                font-weight: bold;
+                background: transparent;
+                border: none;
+                padding: 0px;
+            }
+        """)
+
+        if plan.lower() == "pro":
+            usage_text = f"{self.uploads_used} uploads used"
+            percentage_text = "∞"
+            progress_value = 0
+        else:
+            limit = max(1, self.uploads_limit)
+            used = max(0, self.uploads_used)
+            percentage = min(100, int(used / limit * 100))
+
+            usage_text = (
+                f"{used} / {self.uploads_limit} uploads used"
+            )
+            percentage_text = f"{percentage}%"
+            progress_value = percentage
+
+        usage_value = QLabel(usage_text)
+        usage_value.setStyleSheet(
+            "color: #FFFFFF; font-size: 14px; font-weight: bold;"
+        )
+
+        usage_details.addWidget(usage_title)
+        usage_details.addWidget(usage_value)
+
+        percentage_label = QLabel(percentage_text)
+        percentage_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        percentage_label.setStyleSheet(
+            "color: #48E7BD; font-size: 17px; font-weight: bold;"
+        )
+
+        usage_header.addWidget(usage_icon)
+        usage_header.addLayout(usage_details, 1)
+        usage_header.addWidget(percentage_label)
+
+        progress = QProgressBar()
+        progress.setRange(0, 100)
+        progress.setValue(progress_value)
+        progress.setTextVisible(False)
+        progress.setFixedHeight(9)
+        progress.setStyleSheet("""
+            QProgressBar {
+                background-color: #244A43;
+                border: none;
+                border-radius: 6px;
+            }
+            QProgressBar::chunk {
+                background-color: #42E6B6;
+                border-radius: 6px;
+            }
+        """)
+
+        usage_layout.addLayout(usage_header)
+        usage_layout.addWidget(progress)
+
+        usage_action = QWidgetAction(menu)
+        usage_action.setDefaultWidget(usage_card)
+        menu.addAction(usage_action)
+
+        menu.addSeparator()
+
+        # My Profile
+        profile_action = menu.addAction("♙    My Profile    ›")
+        profile_action.triggered.connect(self.show_profile)
+
+        # Logout
+        logout_action = menu.addAction("⇥    Logout    ›")
+        logout_action.triggered.connect(self.logout_user)
+
         menu.exec(self.logout_btn.mapToGlobal(
             self.logout_btn.rect().bottomLeft()))
 
@@ -551,5 +1174,4 @@ if __name__ == "__main__":
 
     window = VoxyWindow()
     window.showMaximized()
-
     sys.exit(app.exec())

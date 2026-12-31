@@ -714,7 +714,6 @@ class LoginPanel(QWidget):
         identifier = (
             self.username.text()
             .strip()
-            .lower()
         )
 
         password = self.password.text()
